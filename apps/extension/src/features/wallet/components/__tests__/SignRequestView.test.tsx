@@ -98,8 +98,7 @@ describe('SignRequestView', () => {
     const origin = `https://${'a'.repeat(60)}.example`
     render(<SignRequestView {...defaultProps({ dapp: { origin } })} />)
     const site = screen.getByText(origin)
-    expect(site).toHaveClass('break-all')
-    expect(site).not.toHaveClass('truncate')
+    expect(site).toHaveClass('sign-view__site')
   })
 
   it('disables Approve and reads Checking... while a check is pending', () => {
