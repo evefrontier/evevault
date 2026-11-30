@@ -11,10 +11,16 @@ import {
   WalletStandardMessageTypes,
 } from '@evevault/shared'
 import { getApiContext, getJwt, getStoredChain } from '@evevault/shared/auth'
+import { recordCount } from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
+import {
+  recordSignOutcome,
+  recordTxConfirmed,
+  signOutcomeFor,
+} from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
 import { requireSigningPermission } from './signingPermissions'
 
@@ -63,6 +69,7 @@ type ExecuteSponsoredTxOptions = {
   zkSignature: string
   senderTabId: number
   messageId: string
+  requestedAt: number
 }
 
 // Sends a sign_sponsored_transaction_error to the originating tab, or logs a
@@ -92,12 +99,21 @@ async function executeSponsoredTx({
   zkSignature,
   senderTabId,
   messageId,
+  requestedAt,
 }: ExecuteSponsoredTxOptions): Promise<void> {
   try {
     const { digest, executionStatus } = await executeSponsoredTransaction(
       { preparationId, userSignatureB64Bytes: zkSignature },
       sponsoredApiContext(apiBaseUrl, idToken),
     )
+    if (executionStatus === 'success') {
+      recordTxConfirmed('sponsored', requestedAt)
+    } else {
+      recordCount('vault_tx_submit_total', {
+        source: 'sponsored',
+        outcome: 'onchain_failure',
+      })
+    }
     sendToTab(senderTabId, {
       type: 'sign_success',
       digest,
@@ -106,6 +122,10 @@ async function executeSponsoredTx({
     })
   } catch (err) {
     log.error('Sponsored execute failed', err)
+    recordCount('vault_tx_submit_total', {
+      source: 'sponsored',
+      outcome: 'rpc_error',
+    })
     sendToTab(senderTabId, {
       type: 'sign_sponsored_transaction_error',
       error: err instanceof Error ? err.message : 'Unknown error occurred',
@@ -124,6 +144,7 @@ async function handleSponsoredTransaction(
     const chain = await getStoredChain()
     const jwt = await getJwt()
     if (!jwt?.id_token) {
+      recordSignOutcome('sign_sponsored_tx', 'error')
       sendSponsoredError(
         senderTabId,
         message.id,
@@ -134,6 +155,7 @@ async function handleSponsoredTransaction(
 
     const permission = await requireSigningPermission(sender, chain)
     if (!permission.allowed) {
+      recordSignOutcome('sign_sponsored_tx', 'no_permission')
       sendSponsoredError(senderTabId, message.id, permission.error)
       return true
     }
@@ -160,12 +182,13 @@ async function handleSponsoredTransaction(
     }
 
     const requestId = crypto.randomUUID()
+    const requestedAt = Date.now()
 
     const pendingAction: PendingSponsoredTransaction = {
       action: WalletActions.SIGN_SPONSORED_TRANSACTION,
       id: message.id,
       senderTabId,
-      timestamp: Date.now(),
+      timestamp: requestedAt,
       windowId,
       requestId,
       sponsoredTxB64: sponsoredTxReturn.bcsDataB64Bytes,
@@ -216,6 +239,9 @@ async function handleSponsoredTransaction(
       detachSponsoredListener()
       browser.storage.local.remove(['pendingAction', 'transactionResult'])
 
+      const outcome = signOutcomeFor(result.status)
+      if (outcome) recordSignOutcome('sign_sponsored_tx', outcome)
+
       if (
         result.status === 'signed' &&
         result.zkSignature != null &&
@@ -230,6 +256,7 @@ async function handleSponsoredTransaction(
           zkSignature: result.zkSignature,
           senderTabId,
           messageId: message.id,
+          requestedAt,
         })
       } else if (
         (result.status === 'error' || result.status === 'rejected') &&
@@ -254,6 +281,7 @@ async function handleSponsoredTransaction(
       () => {
         detachSponsoredListener()
         browser.storage.local.remove(['pendingAction', 'transactionResult'])
+        recordSignOutcome('sign_sponsored_tx', 'abandoned')
         log.warn('Sponsored transaction approval timed out', { senderTabId })
       },
       10 * 60 * 1000,
@@ -264,6 +292,7 @@ async function handleSponsoredTransaction(
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    recordSignOutcome('sign_sponsored_tx', 'error')
     sendSponsoredError(
       senderTabId,
       message.id,

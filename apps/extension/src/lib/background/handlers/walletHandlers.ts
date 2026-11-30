@@ -7,6 +7,12 @@ import {
   sendToTab,
 } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
+import {
+  recordSignOutcome,
+  recordTxConfirmed,
+  signActionFor,
+  signOutcomeFor,
+} from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
 import { requireSigningPermission } from './signingPermissions'
 
@@ -141,6 +147,7 @@ async function handleApprovePopup(
   sendResponse: (response?: unknown) => void,
 ): Promise<boolean> {
   const { action } = message
+  const signAction = signActionFor(action)
 
   try {
     log.info('Wallet action request received', { action: message.action })
@@ -151,6 +158,7 @@ async function handleApprovePopup(
       getRequestedChain(message),
     )
     if (!permission.allowed) {
+      recordSignOutcome(signAction, 'no_permission')
       sendImmediateSigningError(
         senderTabId,
         action,
@@ -172,6 +180,7 @@ async function handleApprovePopup(
     }
 
     const requestId = crypto.randomUUID()
+    const requestedAt = Date.now()
 
     await browser.storage.local.set({
       pendingAction: {
@@ -179,7 +188,7 @@ async function handleApprovePopup(
         windowId,
         requestId,
         senderTabId,
-        timestamp: Date.now(),
+        timestamp: requestedAt,
         dapp: permission.context,
       },
     })
@@ -203,6 +212,12 @@ async function handleApprovePopup(
       const result = changes.transactionResult?.newValue
       if (!isApprovalResultForRequest(result, windowId, requestId)) return
 
+      const outcome = signOutcomeFor(result.status)
+      if (outcome) recordSignOutcome(signAction, outcome)
+      if (result.status === 'signed_and_executed') {
+        recordTxConfirmed('dapp', requestedAt)
+      }
+
       const isSuccess =
         result?.status === 'signed' || result?.status === 'signed_and_executed'
 
@@ -210,7 +225,7 @@ async function handleApprovePopup(
         sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
         browser.storage.local.remove(['pendingAction', 'transactionResult'])
         detachApprovalListener()
-      } else if (result?.status === 'error' || result?.status === 'rejected') {
+      } else if (outcome === 'error' || outcome === 'rejected') {
         sendApprovalError(
           result,
           isSignAndExecute,
@@ -234,6 +249,7 @@ async function handleApprovePopup(
       () => {
         detachApprovalListener()
         browser.storage.local.remove(['pendingAction', 'transactionResult'])
+        recordSignOutcome(signAction, 'abandoned')
         log.warn('Transaction approval timed out', { action, senderTabId })
       },
       10 * 60 * 1000,
@@ -244,6 +260,7 @@ async function handleApprovePopup(
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    recordSignOutcome(signAction, 'error')
     const errorMessage = toErrorMessage(error, 'Unknown error occurred')
     sendImmediateSigningError(sender.tab?.id, action, message.id, errorMessage)
     sendResponse({

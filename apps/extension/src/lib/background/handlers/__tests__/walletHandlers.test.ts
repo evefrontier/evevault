@@ -23,17 +23,24 @@ function fireResult(wrapped: StorageListener, result: Record<string, unknown>) {
   })
 }
 
-const { mockOpenPopupWindow, mockRequireDappPermission, logMethods } =
-  vi.hoisted(() => ({
-    mockOpenPopupWindow: vi.fn(),
-    mockRequireDappPermission: vi.fn(),
-    logMethods: {
-      info: vi.fn(),
-      error: vi.fn(),
-      warn: vi.fn(),
-      debug: vi.fn(),
-    },
-  }))
+const {
+  mockOpenPopupWindow,
+  mockRequireDappPermission,
+  mockRecordCount,
+  mockRecordDuration,
+  logMethods,
+} = vi.hoisted(() => ({
+  mockOpenPopupWindow: vi.fn(),
+  mockRequireDappPermission: vi.fn(),
+  mockRecordCount: vi.fn(),
+  mockRecordDuration: vi.fn(),
+  logMethods: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}))
 
 vi.mock('@/lib/background/services/popupWindow', () => ({
   openPopupWindow: (action: string) => mockOpenPopupWindow(action),
@@ -41,6 +48,11 @@ vi.mock('@/lib/background/services/popupWindow', () => ({
 
 vi.mock('@/lib/background/services/dappPermissions', () => ({
   requireDappPermission: mockRequireDappPermission,
+}))
+
+vi.mock('@evevault/shared/telemetry', () => ({
+  recordCount: mockRecordCount,
+  recordDuration: mockRecordDuration,
 }))
 
 vi.mock('@evevault/shared/utils', async (importOriginal) => {
@@ -656,6 +668,91 @@ describe('handleApprovePopup', () => {
       expect(logMethods.warn).not.toHaveBeenCalledWith(
         'Transaction approval timed out',
         expect.anything(),
+      )
+    })
+  })
+
+  describe('telemetry', () => {
+    const signTx = {
+      id: 'm1',
+      action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+    } as WalletActionMessage
+
+    it.each([
+      ['signed', 'approved'],
+      ['rejected', 'rejected'],
+      ['error', 'error'],
+    ])('records %s as %s', async (status, outcome) => {
+      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      fireResult(wrapped, {
+        status,
+        bytes: 'b',
+        signature: 's',
+        error: 'x',
+      })
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome },
+      )
+    })
+
+    it('records no_permission without opening a popup', async () => {
+      mockRequireDappPermission.mockResolvedValueOnce({
+        allowed: false,
+        error: 'not connected',
+      })
+      await handleApprovePopup(
+        signTx,
+        { tab: { id: 7 } } as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'no_permission' },
+      )
+    })
+
+    it('records a landed dApp transaction with its latency', async () => {
+      const wrapped = await getWrappedListener(
+        {
+          id: 'm2',
+          action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
+        } as WalletActionMessage,
+        { tab: { id: 7 } },
+      )
+      fireResult(wrapped, {
+        status: 'signed_and_executed',
+        bytes: 'b',
+        signature: 's',
+        digest: 'd',
+        effects: 'e',
+      })
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_exec_tx', outcome: 'approved' },
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
+        source: 'dapp',
+        outcome: 'success',
+      })
+      expect(mockRecordDuration).toHaveBeenCalledWith(
+        'vault_tx_confirm_seconds',
+        { source: 'dapp' },
+        expect.any(Number),
+      )
+    })
+
+    it('treats a rejected result like an error for the dApp reply', async () => {
+      const sendMessage = vi.fn(async () => undefined)
+      installBrowserMock(storageListeners, sendMessage)
+      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      fireResult(wrapped, { status: 'rejected', error: 'User rejected' })
+      expect(sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          type: 'sign_transaction_error',
+          error: 'User rejected',
+        }),
       )
     })
   })
