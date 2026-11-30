@@ -1,4 +1,5 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
+import { apiBaseUrlForTier } from '#/auth/getApiContext'
 import { isWeb } from '#/utils/environment'
 import { getTenantConfig } from '#/utils/tenantConfig'
 import type { TELEMETRY_SURFACES, TELEMETRY_TENANTS } from './metrics'
@@ -46,7 +47,7 @@ export function getTelemetryTenant(tenantId: TenantId): TelemetryTenant {
 /** Collector URL on the tenant's API tier. Needs no JWT. */
 export function getTelemetryEndpoint(tenantId: TenantId): string {
   const { tier } = getTenantConfig(tenantId)
-  return `https://api.${tier}.pub.evefrontier.com/vault/telemetry`
+  return `${apiBaseUrlForTier(tier)}/vault/telemetry`
 }
 
 /** Test-only. */
