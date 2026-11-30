@@ -65,4 +65,6 @@ Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `
 - Catalog: [`packages/shared/src/telemetry/metrics.ts`](../packages/shared/src/telemetry/metrics.ts)
 - Consent: [`packages/shared/src/stores/telemetryStore.ts`](../packages/shared/src/stores/telemetryStore.ts)
 
-Changes to the catalog must update this page in the same pull request.
+- Shared catalog: [`docs/telemetry-catalog.json`](telemetry-catalog.json), copied verbatim into the collector's tests
+
+Changes to the catalog must update this page, `telemetry-catalog.json` and the collector's copy of it in the same change.

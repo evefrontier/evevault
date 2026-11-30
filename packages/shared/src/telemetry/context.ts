@@ -1,9 +1,12 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { isWeb } from '#/utils/environment'
 import { getTenantConfig } from '#/utils/tenantConfig'
+import type { TELEMETRY_SURFACES, TELEMETRY_TENANTS } from './metrics'
 
 /** Coarse tenant bucket sent with each batch. */
-export type TelemetryTenant = 'live' | 'ptu' | 'other'
+export type TelemetryTenant = (typeof TELEMETRY_TENANTS)[number]
+
+export type TelemetrySurface = (typeof TELEMETRY_SURFACES)[number]
 
 interface TelemetryContext {
   appVersion: string
@@ -27,7 +30,7 @@ export function getTelemetryVersion(): string {
 }
 
 /** `web`, `ext-<browser>` or `ext`. */
-export function getTelemetrySurface(): string {
+export function getTelemetrySurface(): TelemetrySurface {
   if (isWeb()) return 'web'
   const browserName = import.meta.env?.BROWSER
   return browserName === 'chrome' || browserName === 'firefox'

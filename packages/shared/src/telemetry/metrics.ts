@@ -48,6 +48,17 @@ export const DEPENDENCY_OUTCOMES = [
 
 export const CONNECT_ORIGINS = ['first_time', 'returning'] as const
 
+/** Values of the batch `surface` field. */
+export const TELEMETRY_SURFACES = [
+  'web',
+  'ext-chrome',
+  'ext-firefox',
+  'ext',
+] as const
+
+/** Values of the batch `tenant` field. */
+export const TELEMETRY_TENANTS = ['live', 'ptu', 'other'] as const
+
 type OneOf<T extends readonly string[]> = T[number]
 
 /** Counter name → label shape. */
@@ -84,6 +95,13 @@ export interface HistogramLabels {
 export type CounterName = keyof CounterLabels
 export type HistogramName = keyof HistogramLabels
 export type MetricName = CounterName | HistogramName
+
+/** Metrics whose values are durations in milliseconds. */
+export const HISTOGRAM_NAMES: readonly HistogramName[] = [
+  'vault_tx_confirm_seconds',
+  'vault_login_seconds',
+  'vault_dependency_seconds',
+]
 
 /** Allowed values per label, per metric. Used for runtime validation. */
 export const METRIC_CATALOG: Record<
