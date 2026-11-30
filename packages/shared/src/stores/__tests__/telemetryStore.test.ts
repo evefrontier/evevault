@@ -12,6 +12,7 @@ import {
   setTelemetryConsentHooks,
   useTelemetryStore,
 } from '#/stores/telemetryStore'
+import { TELEMETRY_STORAGE_KEY } from '#/utils/storageKeys'
 
 const consent = () => useTelemetryStore.getState().telemetryConsent
 
@@ -50,5 +51,24 @@ describe('telemetry consent', () => {
     setTelemetryConsentHooks({ revoke })
     await denyTelemetryConsent()
     expect(revoke).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows consent withdrawn in another tab', async () => {
+    useTelemetryStore.setState({ telemetryConsent: 'granted' })
+    const persisted = JSON.stringify({
+      state: { telemetryConsent: 'denied' },
+      version: 0,
+    })
+    window.localStorage.setItem(TELEMETRY_STORAGE_KEY, persisted)
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: TELEMETRY_STORAGE_KEY,
+        newValue: persisted,
+      }),
+    )
+
+    await vi.waitFor(() => expect(consent()).toBe('denied'))
+    window.localStorage.removeItem(TELEMETRY_STORAGE_KEY)
   })
 })

@@ -28,7 +28,16 @@ export const useTelemetryStore = create<TelemetryState>()(
   ),
 )
 
-if (browser?.storage && !isWeb()) {
+// Picks up consent changes made in other tabs or extension contexts.
+if (isWeb()) {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key === TELEMETRY_STORAGE_KEY) {
+        void useTelemetryStore.persist.rehydrate()
+      }
+    })
+  }
+} else if (browser?.storage) {
   browser.storage.onChanged?.addListener((changes, areaName) => {
     if (areaName === 'local' && changes[TELEMETRY_STORAGE_KEY]) {
       void useTelemetryStore.persist.rehydrate()
