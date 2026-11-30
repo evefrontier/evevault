@@ -4,6 +4,8 @@ EVE Vault can send usage statistics: counts of how often signing, transactions a
 
 **This is opt-in.** Nothing is sent until you choose **Allow** in the bar shown at the bottom of the screen after you first log in. You can change your choice at any time with the **Share usage statistics** switch in the account menu. Your choice is kept across logout.
 
+On Firefox, choosing **Allow** opens Firefox's own data collection prompt, and the statistics are listed as optional "technical and interaction data". You can also turn them on or off under the extension's **Permissions and data** in `about:addons`. Vault follows whichever choice you made last.
+
 ## What is never collected
 
 - Wallet addresses, account names, emails or any login token
