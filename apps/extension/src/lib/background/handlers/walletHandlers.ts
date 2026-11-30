@@ -14,7 +14,7 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
-import { clearApprovalStateFor } from './approvalStorage'
+import { clearApprovalStateFor, setPendingAction } from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -183,15 +183,13 @@ async function handleApprovePopup(
     const requestId = crypto.randomUUID()
     const requestedAt = Date.now()
 
-    await browser.storage.local.set({
-      pendingAction: {
-        ...message,
-        windowId,
-        requestId,
-        senderTabId,
-        timestamp: requestedAt,
-        dapp: permission.context,
-      },
+    await setPendingAction({
+      ...message,
+      windowId,
+      requestId,
+      senderTabId,
+      timestamp: requestedAt,
+      dapp: permission.context,
     })
 
     const isSignAndExecute =
@@ -218,7 +216,7 @@ async function handleApprovePopup(
       if (!outcome) return
 
       detachApprovalListener()
-      browser.storage.local.remove(['pendingAction', 'transactionResult'])
+      void clearApprovalStateFor(requestId)
       recordSignOutcome(signAction, outcome)
 
       if (outcome === 'approved') {

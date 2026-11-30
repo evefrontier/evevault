@@ -232,10 +232,12 @@ describe('handleApprovePopup', () => {
         signature: 'sig-bytes',
         id: 's1',
       })
-      expect(browser.storage.local.remove).toHaveBeenCalledWith([
-        'pendingAction',
-        'transactionResult',
-      ])
+      await vi.waitFor(() =>
+        expect(browser.storage.local.remove).toHaveBeenCalledWith([
+          'pendingAction',
+          'transactionResult',
+        ]),
+      )
     })
 
     it('sends sign_and_execute_transaction_success when all required fields are present', async () => {
@@ -619,10 +621,12 @@ describe('handleApprovePopup', () => {
       })
 
       expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
-      expect(browser.storage.local.remove).toHaveBeenCalledWith([
-        'pendingAction',
-        'transactionResult',
-      ])
+      await vi.waitFor(() =>
+        expect(browser.storage.local.remove).toHaveBeenCalledWith([
+          'pendingAction',
+          'transactionResult',
+        ]),
+      )
     })
   })
 

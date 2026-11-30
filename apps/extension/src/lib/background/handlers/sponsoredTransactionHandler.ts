@@ -22,7 +22,7 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
-import { clearApprovalStateFor } from './approvalStorage'
+import { clearApprovalStateFor, setPendingAction } from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -203,7 +203,7 @@ async function handleSponsoredTransaction(
         : { metadata: input.metadata }),
     }
 
-    await browser.storage.local.set({ pendingAction })
+    await setPendingAction(pendingAction)
 
     let timeoutId: ReturnType<typeof setTimeout>
     let registeredListener: (changes: {
@@ -238,7 +238,7 @@ async function handleSponsoredTransaction(
         return
 
       detachSponsoredListener()
-      browser.storage.local.remove(['pendingAction', 'transactionResult'])
+      void clearApprovalStateFor(requestId)
 
       const outcome = signOutcomeFor(result.status)
       if (outcome) recordSignOutcome('sign_sponsored_tx', outcome)
