@@ -14,6 +14,7 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
+import { clearApprovalStateFor } from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -243,7 +244,7 @@ async function handleApprovePopup(
     timeoutId = setTimeout(
       () => {
         detachApprovalListener()
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
+        void clearApprovalStateFor(requestId)
         recordSignOutcome(signAction, 'abandoned')
         log.warn('Transaction approval timed out', { action, senderTabId })
       },

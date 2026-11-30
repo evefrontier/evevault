@@ -71,6 +71,7 @@ function installBrowserMock(
     storage: {
       local: {
         set: vi.fn(async () => undefined),
+        get: vi.fn(async () => ({})),
         remove: vi.fn(async () => undefined),
       },
       onChanged: {
@@ -650,6 +651,27 @@ describe('handleApprovePopup', () => {
         'pendingAction',
         'transactionResult',
       ])
+    })
+
+    it("keeps a newer request's pending storage when it times out", async () => {
+      vi.useFakeTimers()
+      vi.mocked(browser.storage.local.get).mockResolvedValue({
+        pendingAction: { requestId: 'newer-request' },
+      })
+
+      await handleApprovePopup(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 5 } } as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+      expect(browser.storage.local.remove).not.toHaveBeenCalled()
     })
 
     it('clears the timeout when a storage result arrives', async () => {
