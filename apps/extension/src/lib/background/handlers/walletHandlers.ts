@@ -212,20 +212,22 @@ async function handleApprovePopup(
       const result = changes.transactionResult?.newValue
       if (!isApprovalResultForRequest(result, windowId, requestId)) return
 
+      // Anything else leaves the request, and its timeout, pending.
       const outcome = signOutcomeFor(result.status)
-      if (outcome) recordSignOutcome(signAction, outcome)
-      if (result.status === 'signed_and_executed') {
-        recordTxConfirmed('dapp', requestedAt)
-      }
+      if (!outcome) return
 
-      const isSuccess =
-        result?.status === 'signed' || result?.status === 'signed_and_executed'
+      detachApprovalListener()
+      browser.storage.local.remove(['pendingAction', 'transactionResult'])
+      recordSignOutcome(signAction, outcome)
 
-      if (isSuccess && typeof senderTabId === 'number') {
-        sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        detachApprovalListener()
-      } else if (outcome === 'error' || outcome === 'rejected') {
+      if (outcome === 'approved') {
+        if (result.status === 'signed_and_executed') {
+          recordTxConfirmed('dapp', requestedAt)
+        }
+        if (typeof senderTabId === 'number') {
+          sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
+        }
+      } else {
         sendApprovalError(
           result,
           isSignAndExecute,
@@ -233,17 +235,10 @@ async function handleApprovePopup(
           action,
           message.id,
         )
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        detachApprovalListener()
       }
     }
 
-    registeredListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      clearTimeout(timeoutId)
-      coreListener(changes)
-    }
+    registeredListener = coreListener
 
     timeoutId = setTimeout(
       () => {

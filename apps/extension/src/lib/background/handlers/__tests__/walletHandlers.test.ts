@@ -605,7 +605,7 @@ describe('handleApprovePopup', () => {
       expect(browser.storage.onChanged.removeListener).not.toHaveBeenCalled()
     })
 
-    it('does nothing on success when sender has no tab id', async () => {
+    it('sends nothing but cleans up on success when sender has no tab id', async () => {
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
         {},
@@ -618,7 +618,10 @@ describe('handleApprovePopup', () => {
       })
 
       expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
-      expect(browser.storage.local.remove).not.toHaveBeenCalled()
+      expect(browser.storage.local.remove).toHaveBeenCalledWith([
+        'pendingAction',
+        'transactionResult',
+      ])
     })
   })
 
@@ -665,6 +668,71 @@ describe('handleApprovePopup', () => {
 
       await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
+      expect(logMethods.warn).not.toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+    })
+  })
+
+  describe('approval timeout survives unrelated storage changes', () => {
+    it.each([
+      ['an unrelated key', { dappPermissions: { newValue: {} } }],
+      [
+        "another request's result",
+        {
+          transactionResult: {
+            newValue: { windowId: 1, requestId: 'other', status: 'signed' },
+          },
+        },
+      ],
+    ])('still times out after %s changes', async (_label, changes) => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 3 } },
+      )
+
+      wrapped(changes as Parameters<StorageListener>[0])
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'abandoned' },
+      )
+    })
+
+    it('keeps waiting on an unknown status for this request', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 3 } },
+      )
+
+      fireResult(wrapped, { status: 'pending' })
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+    })
+
+    it('settles a signed result even without a sender tab', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        {},
+      )
+
+      fireResult(wrapped, { status: 'signed', bytes: 'b', signature: 's' })
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(browser.storage.onChanged.removeListener).toHaveBeenCalled()
       expect(logMethods.warn).not.toHaveBeenCalledWith(
         'Transaction approval timed out',
         expect.anything(),

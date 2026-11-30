@@ -270,12 +270,7 @@ async function handleSponsoredTransaction(
       }
     }
 
-    registeredListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      clearTimeout(timeoutId)
-      coreListener(changes)
-    }
+    registeredListener = coreListener
 
     timeoutId = setTimeout(
       () => {
