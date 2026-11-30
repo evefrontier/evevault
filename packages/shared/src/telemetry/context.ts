@@ -1,5 +1,6 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { apiBaseUrlForTier } from '#/auth/getApiContext'
+import { isTelemetryGranted } from '#/stores/telemetryStore'
 import { isWeb } from '#/utils/environment'
 import { getTenantConfig } from '#/utils/tenantConfig'
 import type { TELEMETRY_SURFACES, TELEMETRY_TENANTS } from './metrics'
@@ -48,6 +49,15 @@ export function getTelemetryTenant(tenantId: TenantId): TelemetryTenant {
 export function getTelemetryEndpoint(tenantId: TenantId): string {
   const { tier } = getTenantConfig(tenantId)
   return `${apiBaseUrlForTier(tier)}/vault/telemetry`
+}
+
+/** Version and surface headers for API gateway requests; empty without consent. */
+export function getTelemetryRequestHeaders(): Record<string, string> {
+  if (!isTelemetryGranted()) return {}
+  return {
+    'X-EveVault-Version': getTelemetryVersion(),
+    'X-EveVault-Surface': getTelemetrySurface(),
+  }
 }
 
 /** Test-only. */

@@ -23,6 +23,7 @@ import {
   __resetTelemetryContextForTests,
   coarseVersion,
   getTelemetryEndpoint,
+  getTelemetryRequestHeaders,
   getTelemetryTenant,
   setTelemetryContext,
 } from '#/telemetry/context'
@@ -305,6 +306,23 @@ describe('context helpers', () => {
     expect(getTelemetryEndpoint('utopia' as TenantId)).toBe(
       'https://api.uat.pub.evefrontier.com/vault/telemetry',
     )
+  })
+})
+
+describe('getTelemetryRequestHeaders', () => {
+  afterEach(() => {
+    __resetTelemetryContextForTests()
+    useTelemetryStore.setState({ telemetryConsent: 'unset' })
+  })
+
+  it('returns version and surface only with consent', () => {
+    setTelemetryContext({ appVersion: '0.1.1' })
+    expect(getTelemetryRequestHeaders()).toEqual({})
+    useTelemetryStore.setState({ telemetryConsent: 'granted' })
+    expect(getTelemetryRequestHeaders()).toEqual({
+      'X-EveVault-Version': '0.1',
+      'X-EveVault-Surface': 'web',
+    })
   })
 })
 

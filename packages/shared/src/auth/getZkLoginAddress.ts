@@ -1,3 +1,4 @@
+import { getTelemetryRequestHeaders } from '#/telemetry/context'
 import type { ZkLoginAddressData } from '#/types/zkLogin'
 import { getApiContext } from './getApiContext'
 import type { GetZkLoginAddressParams } from './types'
@@ -29,6 +30,7 @@ export async function getZkLoginAddress(
   const response = await fetch(`${apiBaseUrl}/auth/zklogin`, {
     method: 'GET',
     headers: {
+      ...getTelemetryRequestHeaders(),
       'X-Tenant': tenant,
       'Content-Type': 'application/json',
       Authorization: `Bearer ${jwt}`,

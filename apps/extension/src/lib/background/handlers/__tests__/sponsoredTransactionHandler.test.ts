@@ -23,6 +23,7 @@ const { mocks, logMethods } = vi.hoisted(() => ({
     sendToTab: vi.fn(),
     recordCount: vi.fn(),
     recordDuration: vi.fn(),
+    getTelemetryRequestHeaders: vi.fn((): Record<string, string> => ({})),
   },
   logMethods: {
     info: vi.fn(),
@@ -50,6 +51,7 @@ vi.mock('@evevault/shared/auth', () => ({
 }))
 
 vi.mock('@evevault/shared/telemetry', () => ({
+  getTelemetryRequestHeaders: mocks.getTelemetryRequestHeaders,
   recordCount: mocks.recordCount,
   recordDuration: mocks.recordDuration,
 }))
@@ -184,6 +186,29 @@ describe('handleSponsoredTransaction', () => {
         },
       })
   }
+
+  it.each([
+    [{}, null],
+    [{ 'X-EveVault-Version': '0.1' }, '0.1'],
+  ])('adds usage-statistics headers to gateway requests (%o)', async (extra, version) => {
+    mocks.getTelemetryRequestHeaders.mockReturnValue(extra)
+    const fetchMock = vi.fn(async () => new Response(null))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+    const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
+    await context.fetch('https://api.test/x', {
+      headers: { Authorization: 'Bearer t' },
+    })
+
+    const init = (
+      fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    )[1]
+    const headers = new Headers(init.headers)
+    expect(headers.get('Authorization')).toBe('Bearer t')
+    expect(headers.get('X-EveVault-Version')).toBe(version)
+    vi.unstubAllGlobals()
+  })
 
   it('records an error when there is no session', async () => {
     mocks.getJwt.mockResolvedValue(null)

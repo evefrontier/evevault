@@ -11,7 +11,11 @@ import {
   WalletStandardMessageTypes,
 } from '@evevault/shared'
 import { getApiContext, getJwt, getStoredChain } from '@evevault/shared/auth'
-import { recordCount, recordDuration } from '@evevault/shared/telemetry'
+import {
+  getTelemetryRequestHeaders,
+  recordCount,
+  recordDuration,
+} from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
@@ -27,7 +31,8 @@ import { requireSigningPermission } from './signingPermissions'
 const log = createLogger()
 
 // Builds the wallet-core API context. `pathPrefix` accounts for the prepare
-// endpoint living under /v2 while execute sits at the gateway root.
+// endpoint living under /v2 while execute sits at the gateway root. Requests
+// carry the usage-statistics headers when consent is granted.
 function sponsoredApiContext(
   apiBaseUrl: string,
   idToken: string,
@@ -36,6 +41,15 @@ function sponsoredApiContext(
   return {
     getApiGatewayUrl: (path) => `${apiBaseUrl}${pathPrefix}/${path}`,
     getApiGatewayToken: () => idToken,
+    fetch: (input, init) => {
+      const headers = new Headers(init?.headers)
+      for (const [name, value] of Object.entries(
+        getTelemetryRequestHeaders(),
+      )) {
+        headers.set(name, value)
+      }
+      return fetch(input, { ...init, headers })
+    },
   }
 }
 

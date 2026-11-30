@@ -6,6 +6,7 @@ export {
 export {
   coarseVersion,
   getTelemetryEndpoint,
+  getTelemetryRequestHeaders,
   getTelemetrySurface,
   getTelemetryTenant,
   getTelemetryVersion,

@@ -1,3 +1,4 @@
+import { getTelemetryRequestHeaders } from '#/telemetry/context'
 import type { JwtResponse, OAuthTokenResponse } from '#/types/authTypes'
 import { getApiContext } from './getApiContext'
 
@@ -17,6 +18,7 @@ export const vendJwt = async (
   const response = await fetch(vendUrl, {
     method: 'POST',
     headers: {
+      ...getTelemetryRequestHeaders(),
       'X-Tenant': tenant,
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,

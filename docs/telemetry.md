@@ -40,6 +40,15 @@ Observations are batched in memory and sent roughly every 15–45 seconds, or on
 | `tenant` | `live`, `ptu` or `other` |
 | `v` | `1` for counts. For durations, milliseconds rounded to 10 ms |
 
+While statistics are on, Vault's other requests to the EVE Frontier API (sign-in, zkLogin and sponsored transactions) also carry two headers, so the API can count requests per version and surface:
+
+| Header | Value |
+| --- | --- |
+| `X-EveVault-Version` | Same as `app_version` |
+| `X-EveVault-Surface` | Same as `surface` |
+
+These headers are not sent while statistics are off.
+
 Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `<tier>` is the selected server's tier. They are sent without cookies or authorization headers. As with any web request, the server sees your IP address. The collector does not log it or attach it to the statistics.
 
 Metrics marked *not yet recorded* are part of the catalog but are not sent by this version.
