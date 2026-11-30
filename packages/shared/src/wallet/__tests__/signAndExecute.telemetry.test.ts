@@ -21,12 +21,14 @@ import { signAndExecuteTransaction } from '#/wallet/signAndExecute'
 function run(
   executeTransaction: () => Promise<unknown>,
   sign = vi.fn(async () => ({ bytes: 'b', signature: 's' })),
+  recordTelemetry?: boolean,
 ) {
   return signAndExecuteTransaction({
     chain: SUI_TESTNET_CHAIN,
     suiClient: { core: { executeTransaction } } as unknown as SuiGrpcClient,
     txBytes: new Uint8Array([1]),
     sign,
+    recordTelemetry,
   })
 }
 
@@ -80,5 +82,24 @@ describe('signAndExecuteTransaction telemetry', () => {
     ).rejects.toThrow('locked')
     expect(execute).not.toHaveBeenCalled()
     expect(mockRecordCount).not.toHaveBeenCalled()
+  })
+
+  it('records nothing when recordTelemetry is false', async () => {
+    await run(
+      async () => ({ $kind: 'Transaction', Transaction: { digest: '0xd' } }),
+      undefined,
+      false,
+    )
+    await expect(
+      run(
+        async () => {
+          throw new Error('fetch failed')
+        },
+        undefined,
+        false,
+      ),
+    ).rejects.toThrow('fetch failed')
+    expect(mockRecordCount).not.toHaveBeenCalled()
+    expect(mockRecordDuration).not.toHaveBeenCalled()
   })
 })

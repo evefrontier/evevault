@@ -33,17 +33,21 @@ type SignTransactionFn = (
  * Throws TransactionFailedError when the chain executes the transaction but
  * reports it as failed, or when a successful response is missing a digest
  * (this is never retried).
+ *
+ * Records submission telemetry unless `recordTelemetry` is false.
  */
 export const signAndExecuteTransaction = async ({
   chain,
   suiClient,
   txBytes,
   sign,
+  recordTelemetry = true,
 }: {
   chain: SuiChain
   suiClient: SuiGrpcClient
   txBytes: Uint8Array
   sign: SignTransactionFn
+  recordTelemetry?: boolean
 }): Promise<string> => {
   // Set at submission, so signing and proof fetching are not timed.
   let submittedAt = 0
@@ -79,27 +83,31 @@ export const signAndExecuteTransaction = async ({
       log.info('Transaction executed', { digest })
       return digest
     })
-    recordCount('vault_tx_submit_total', {
-      source: 'wallet',
-      outcome: 'success',
-    })
-    recordDuration(
-      'vault_tx_confirm_seconds',
-      { source: 'wallet' },
-      Date.now() - submittedAt,
-    )
+    if (recordTelemetry) {
+      recordCount('vault_tx_submit_total', {
+        source: 'wallet',
+        outcome: 'success',
+      })
+      recordDuration(
+        'vault_tx_confirm_seconds',
+        { source: 'wallet' },
+        Date.now() - submittedAt,
+      )
+    }
     return digest
   } catch (error) {
-    if (error instanceof TransactionFailedError) {
-      recordCount('vault_tx_submit_total', {
-        source: 'wallet',
-        outcome: 'onchain_failure',
-      })
-    } else if (phase === 'execute') {
-      recordCount('vault_tx_submit_total', {
-        source: 'wallet',
-        outcome: 'rpc_error',
-      })
+    if (recordTelemetry) {
+      if (error instanceof TransactionFailedError) {
+        recordCount('vault_tx_submit_total', {
+          source: 'wallet',
+          outcome: 'onchain_failure',
+        })
+      } else if (phase === 'execute') {
+        recordCount('vault_tx_submit_total', {
+          source: 'wallet',
+          outcome: 'rpc_error',
+        })
+      }
     }
     throw error
   }
