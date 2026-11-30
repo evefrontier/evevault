@@ -1,0 +1,31 @@
+.telemetry-consent-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--matter-01);
+  border-top: 1px solid var(--matter-04);
+}
+
+.telemetry-consent-bar > p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.telemetry-consent-bar a {
+  color: var(--neutral);
+  text-decoration: underline;
+}
+
+.telemetry-consent-bar__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
