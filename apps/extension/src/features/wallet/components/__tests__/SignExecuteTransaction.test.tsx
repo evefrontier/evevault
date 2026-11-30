@@ -6,15 +6,18 @@ const {
   mockUseWalletSigningContext,
   mockAddressAliasModule,
   mockRecordCount,
+  mockRecordDuration,
 } = vi.hoisted(() => ({
   mockUseTransactionSigning: vi.fn(),
   mockUseWalletSigningContext: vi.fn(),
   mockAddressAliasModule: '0xaddress_alias_module',
   mockRecordCount: vi.fn(),
+  mockRecordDuration: vi.fn(),
 }))
 
 vi.mock('@evevault/shared/telemetry', () => ({
   recordCount: mockRecordCount,
+  recordDuration: mockRecordDuration,
 }))
 
 vi.mock('@/features/wallet/hooks', () => ({
@@ -280,6 +283,23 @@ describe('SignAndExecuteTransaction', () => {
 
   describe('telemetry', () => {
     const signed = { bytes: 'b64', signature: 'sig', txb: {}, windowId: 1 }
+
+    it('records success and the time since submission', async () => {
+      const onSign = await captureOnSign(() =>
+        Promise.resolve({ $kind: 'Transaction' }),
+      )
+
+      await onSign(signed)
+      expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
+        source: 'dapp',
+        outcome: 'success',
+      })
+      expect(mockRecordDuration).toHaveBeenCalledWith(
+        'vault_tx_confirm_seconds',
+        { source: 'dapp' },
+        expect.any(Number),
+      )
+    })
 
     it('records an rpc error when submitting fails', async () => {
       const onSign = await captureOnSign(() =>

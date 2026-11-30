@@ -806,7 +806,7 @@ describe('handleApprovePopup', () => {
       )
     })
 
-    it('records a landed dApp transaction with its latency', async () => {
+    it('records only the approval for a landed dApp transaction', async () => {
       const wrapped = await getWrappedListener(
         {
           id: 'm2',
@@ -825,15 +825,12 @@ describe('handleApprovePopup', () => {
         'vault_sign_requests_total',
         { action: 'sign_exec_tx', outcome: 'approved' },
       )
-      expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
-        source: 'dapp',
-        outcome: 'success',
-      })
-      expect(mockRecordDuration).toHaveBeenCalledWith(
-        'vault_tx_confirm_seconds',
-        { source: 'dapp' },
-        expect.any(Number),
+      // The popup records the submission itself.
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_tx_submit_total',
+        expect.anything(),
       )
+      expect(mockRecordDuration).not.toHaveBeenCalled()
     })
 
     it('treats a rejected result like an error for the dApp reply', async () => {

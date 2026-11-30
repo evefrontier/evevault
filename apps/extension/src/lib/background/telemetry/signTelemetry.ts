@@ -1,7 +1,6 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
 import {
   recordCount,
-  recordDuration,
   type SIGN_ACTIONS,
   type SIGN_OUTCOMES,
 } from '@evevault/shared/telemetry'
@@ -40,17 +39,4 @@ export function signOutcomeFor(status: unknown): SignOutcome | null {
 
 export function recordSignOutcome(action: SignAction, outcome: SignOutcome) {
   recordCount('vault_sign_requests_total', { action, outcome })
-}
-
-/** Records a landed transaction and the time since the dApp asked for it. */
-export function recordTxConfirmed(
-  source: 'dapp' | 'sponsored',
-  requestedAt: number,
-) {
-  recordCount('vault_tx_submit_total', { source, outcome: 'success' })
-  recordDuration(
-    'vault_tx_confirm_seconds',
-    { source },
-    Date.now() - requestedAt,
-  )
 }

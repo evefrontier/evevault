@@ -45,7 +45,8 @@ export const signAndExecuteTransaction = async ({
   txBytes: Uint8Array
   sign: SignTransactionFn
 }): Promise<string> => {
-  const startedAt = Date.now()
+  // Set at submission, so signing and proof fetching are not timed.
+  let submittedAt = 0
   // Signing failures (e.g. a locked vault) are not submission failures.
   let phase = 'sign' as 'sign' | 'execute'
   try {
@@ -59,6 +60,7 @@ export const signAndExecuteTransaction = async ({
         signatureLength: signature.length,
       })
 
+      submittedAt = Date.now()
       const result = await suiClient.core.executeTransaction({
         transaction: txBytes,
         signatures: [signature],
@@ -84,7 +86,7 @@ export const signAndExecuteTransaction = async ({
     recordDuration(
       'vault_tx_confirm_seconds',
       { source: 'wallet' },
-      Date.now() - startedAt,
+      Date.now() - submittedAt,
     )
     return digest
   } catch (error) {

@@ -11,14 +11,13 @@ import {
   WalletStandardMessageTypes,
 } from '@evevault/shared'
 import { getApiContext, getJwt, getStoredChain } from '@evevault/shared/auth'
-import { recordCount } from '@evevault/shared/telemetry'
+import { recordCount, recordDuration } from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import {
   recordSignOutcome,
-  recordTxConfirmed,
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
@@ -70,7 +69,6 @@ type ExecuteSponsoredTxOptions = {
   zkSignature: string
   senderTabId: number
   messageId: string
-  requestedAt: number
 }
 
 // Sends a sign_sponsored_transaction_error to the originating tab, or logs a
@@ -100,20 +98,23 @@ async function executeSponsoredTx({
   zkSignature,
   senderTabId,
   messageId,
-  requestedAt,
 }: ExecuteSponsoredTxOptions): Promise<void> {
   try {
+    const submittedAt = Date.now()
     const { digest, executionStatus } = await executeSponsoredTransaction(
       { preparationId, userSignatureB64Bytes: zkSignature },
       sponsoredApiContext(apiBaseUrl, idToken),
     )
+    recordCount('vault_tx_submit_total', {
+      source: 'sponsored',
+      outcome: executionStatus === 'success' ? 'success' : 'onchain_failure',
+    })
     if (executionStatus === 'success') {
-      recordTxConfirmed('sponsored', requestedAt)
-    } else {
-      recordCount('vault_tx_submit_total', {
-        source: 'sponsored',
-        outcome: 'onchain_failure',
-      })
+      recordDuration(
+        'vault_tx_confirm_seconds',
+        { source: 'sponsored' },
+        Date.now() - submittedAt,
+      )
     }
     sendToTab(senderTabId, {
       type: 'sign_success',
@@ -183,13 +184,12 @@ async function handleSponsoredTransaction(
     }
 
     const requestId = crypto.randomUUID()
-    const requestedAt = Date.now()
 
     const pendingAction: PendingSponsoredTransaction = {
       action: WalletActions.SIGN_SPONSORED_TRANSACTION,
       id: message.id,
       senderTabId,
-      timestamp: requestedAt,
+      timestamp: Date.now(),
       windowId,
       requestId,
       sponsoredTxB64: sponsoredTxReturn.bcsDataB64Bytes,
@@ -257,7 +257,6 @@ async function handleSponsoredTransaction(
           zkSignature: result.zkSignature,
           senderTabId,
           messageId: message.id,
-          requestedAt,
         })
       } else if (
         (result.status === 'error' || result.status === 'rejected') &&

@@ -56,9 +56,11 @@ Metrics marked *not yet recorded* are part of the catalog but are not sent by th
 
 ### Durations
 
+Durations are rounded to 10 ms and capped at 10 minutes.
+
 | Metric | Labels |
 | --- | --- |
-| `vault_tx_confirm_seconds` | `source` (as above) |
+| `vault_tx_confirm_seconds` | `source` (as above). Time from submitting a signed transaction to its confirmation; the time spent reviewing and signing is not included. |
 | `vault_login_seconds` (*not yet recorded*) | `flow` (as above) |
 | `vault_dependency_seconds` (*not yet recorded*) | `dependency` (as above) |
 

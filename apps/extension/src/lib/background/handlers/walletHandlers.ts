@@ -9,7 +9,6 @@ import {
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import {
   recordSignOutcome,
-  recordTxConfirmed,
   signActionFor,
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
@@ -181,14 +180,13 @@ async function handleApprovePopup(
     }
 
     const requestId = crypto.randomUUID()
-    const requestedAt = Date.now()
 
     await setPendingAction({
       ...message,
       windowId,
       requestId,
       senderTabId,
-      timestamp: requestedAt,
+      timestamp: Date.now(),
       dapp: permission.context,
     })
 
@@ -220,9 +218,6 @@ async function handleApprovePopup(
       recordSignOutcome(signAction, outcome)
 
       if (outcome === 'approved') {
-        if (result.status === 'signed_and_executed') {
-          recordTxConfirmed('dapp', requestedAt)
-        }
         if (typeof senderTabId === 'number') {
           sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
         }
