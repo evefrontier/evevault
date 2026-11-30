@@ -15,11 +15,13 @@ import {
 
 /**
  * Service worker: buffers observations and posts them to the tier of the
- * current tenant. A batch still in memory when the worker is suspended is lost.
+ * current tenant. The short delay flushes before Chrome suspends an idle
+ * worker (about 30s); a batch still in memory at suspension is lost.
  */
 export function initBackgroundTelemetry(): void {
   setTelemetryContext({ appVersion: APP_VERSION })
   const buffer = createTelemetryBuffer({
+    delayMs: 5_000,
     send: (batch) => sendTelemetryBatch(batch, getCurrentTenantId()),
   })
   setTelemetrySink(buffer.push)
