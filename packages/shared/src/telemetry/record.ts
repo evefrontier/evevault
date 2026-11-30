@@ -1,4 +1,4 @@
-import { isTelemetryGranted } from '#/stores/telemetryStore'
+import { isTelemetryGranted, useTelemetryStore } from '#/stores/telemetryStore'
 import {
   type CounterLabels,
   type CounterName,
@@ -17,7 +17,30 @@ export function setTelemetrySink(next: TelemetrySink | null): void {
   sink = next
 }
 
+// Held until the stored consent has loaded, then re-checked.
+const MAX_PENDING = 50
+let pending: TelemetryObservation[] = []
+let awaitingHydration = false
+
+function holdUntilHydrated(obs: TelemetryObservation): void {
+  pending.push(obs)
+  if (pending.length > MAX_PENDING) pending.splice(0, 1)
+  if (awaitingHydration) return
+  awaitingHydration = true
+  const unsubscribe = useTelemetryStore.persist.onFinishHydration(() => {
+    unsubscribe()
+    awaitingHydration = false
+    const held = pending
+    pending = []
+    for (const o of held) emit(o)
+  })
+}
+
 function emit(obs: TelemetryObservation): void {
+  if (!useTelemetryStore.persist.hasHydrated()) {
+    holdUntilHydrated(obs)
+    return
+  }
   if (!sink || !isTelemetryGranted() || !isValidObservation(obs)) return
   sink(obs)
 }

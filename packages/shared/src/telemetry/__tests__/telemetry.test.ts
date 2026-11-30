@@ -137,6 +137,29 @@ describe('recordCount / recordDuration', () => {
     expect(sink).toHaveBeenCalledWith(signObs)
   })
 
+  it.each([
+    ['granted', 1],
+    ['denied', 0],
+  ] as const)('holds observations until consent has loaded (%s)', async (consent, calls) => {
+    const hasHydrated = vi
+      .spyOn(useTelemetryStore.persist, 'hasHydrated')
+      .mockReturnValue(false)
+    recordCount('vault_sign_requests_total', {
+      action: 'sign_tx',
+      outcome: 'approved',
+    })
+    expect(sink).not.toHaveBeenCalled()
+
+    hasHydrated.mockRestore()
+    localStorage.setItem(
+      TELEMETRY_STORAGE_KEY,
+      JSON.stringify({ state: { telemetryConsent: consent }, version: 0 }),
+    )
+    await useTelemetryStore.persist.rehydrate()
+    expect(sink).toHaveBeenCalledTimes(calls)
+    localStorage.removeItem(TELEMETRY_STORAGE_KEY)
+  })
+
   it('drops invalid label values at runtime', () => {
     useTelemetryStore.setState({ telemetryConsent: 'granted' })
     recordCount('vault_connect_requests_total', {
