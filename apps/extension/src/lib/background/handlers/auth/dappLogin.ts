@@ -464,6 +464,19 @@ async function ensureNonce(
   return nonce
 }
 
+// launchWebAuthFlow's rejection messages when the user closes or cancels
+// sign-in (Chrome, Firefox). Other rejections are failures.
+const AUTH_FLOW_CANCEL_MESSAGES = [
+  'The user did not approve access.',
+  'User cancelled or denied access.',
+]
+
+function isAuthFlowCancelled(error: unknown): boolean {
+  return (
+    error instanceof Error && AUTH_FLOW_CANCEL_MESSAGES.includes(error.message)
+  )
+}
+
 // Processes the redirect URL from browser.identity.launchWebAuthFlow: exchanges
 // the auth code for a JWT, stores it, and sends auth_success to the originating tab.
 // `error` carries a launchWebAuthFlow rejection (user-cancel, no redirect).
@@ -490,8 +503,10 @@ async function handleOAuthCallback(
 
   if (!responseUrl) {
     log.error('Auth flow returned no response', error)
-    // launchWebAuthFlow rejects when the user closes or cancels sign-in.
-    recordSignOutcome('connect', 'rejected')
+    recordSignOutcome(
+      'connect',
+      isAuthFlowCancelled(error) ? 'rejected' : 'error',
+    )
     sendAuthErrorToTabIds(
       target,
       ids,

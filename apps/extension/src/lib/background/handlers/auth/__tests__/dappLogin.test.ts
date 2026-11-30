@@ -772,6 +772,17 @@ describe('handleDappLogin', () => {
         'rejected',
       ],
       [
+        'the user cancels sign-in on Firefox',
+        () => Promise.reject(new Error('User cancelled or denied access.')),
+        'rejected',
+      ],
+      [
+        'the sign-in page fails to load',
+        () =>
+          Promise.reject(new Error('Authorization page could not be loaded.')),
+        'error',
+      ],
+      [
         'the state does not match',
         () => Promise.resolve(`${REDIRECT}?code=code&state=other`),
         'error',
