@@ -14,6 +14,7 @@ import ReactDOM from 'react-dom/client'
 import SignAndExecuteTransaction from '@/features/wallet/components/SignExecuteTransaction'
 import SignPersonalMessage from '@/features/wallet/components/SignPersonalMessage'
 import SignTransaction from '@/features/wallet/components/SignTransaction'
+import { initPopupTelemetry } from '@/lib/telemetry'
 import { routeTree } from '@/routeTree.gen'
 import '../style.css'
 
@@ -21,6 +22,8 @@ const log = createLogger()
 
 // Apply default theme
 applyTheme('dark')
+
+initPopupTelemetry()
 
 // Create hash history for extension (required for chrome-extension:// URLs)
 const hashHistory = createHashHistory()

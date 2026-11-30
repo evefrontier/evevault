@@ -1,4 +1,8 @@
 import { VaultMessageTypes, WalletStandardMessageTypes } from '@evevault/shared'
+import {
+  recordObservation,
+  TELEMETRY_RECORD_MESSAGE,
+} from '@evevault/shared/telemetry'
 import { createLogger, redactSensitive } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
@@ -240,6 +244,13 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
           sr,
         ),
       ),
+  },
+  [routeKey('type', TELEMETRY_RECORD_MESSAGE)]: {
+    access: 'extension',
+    handle: (m) => {
+      recordObservation(m.observation)
+      return undefined
+    },
   },
   [routeKey('type', VaultMessageTypes.UNLOCK_VAULT)]:
     vaultRoute(handleUnlockVault),
