@@ -1,7 +1,11 @@
 import type React from 'react'
 import Button from '#/components/Button'
 import Text from '#/components/Text'
-import { useTelemetryStore } from '#/stores/telemetryStore'
+import {
+  denyTelemetryConsent,
+  grantTelemetryConsent,
+  useTelemetryStore,
+} from '#/stores/telemetryStore'
 import './TelemetryConsentBar.css'
 
 export const TELEMETRY_DOCS_URL =
@@ -13,7 +17,6 @@ export const TELEMETRY_DOCS_URL =
  */
 export const TelemetryConsentBar: React.FC = () => {
   const consent = useTelemetryStore((s) => s.telemetryConsent)
-  const setConsent = useTelemetryStore((s) => s.setTelemetryConsent)
 
   if (consent !== 'unset') return null
 
@@ -30,14 +33,14 @@ export const TelemetryConsentBar: React.FC = () => {
         <Button
           variant="secondary"
           size="small"
-          onClick={() => setConsent('denied')}
+          onClick={() => void denyTelemetryConsent()}
         >
           Decline
         </Button>
         <Button
           variant="secondary"
           size="small"
-          onClick={() => setConsent('granted')}
+          onClick={() => void grantTelemetryConsent()}
         >
           Allow
         </Button>

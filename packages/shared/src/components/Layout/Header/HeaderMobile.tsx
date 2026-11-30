@@ -10,7 +10,11 @@ import Switch from '#/components/Switch'
 import { TelemetryConsentBar } from '#/components/TelemetryConsent'
 import Text from '#/components/Text'
 import { useCopyToClipboard, useDevice } from '#/hooks'
-import { useTelemetryStore } from '#/stores/telemetryStore'
+import {
+  denyTelemetryConsent,
+  grantTelemetryConsent,
+  useTelemetryStore,
+} from '#/stores/telemetryStore'
 import type { HeaderMobileProps, IconName } from '#/types'
 import { formatAddress } from '#/utils'
 
@@ -214,10 +218,9 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
   const telemetryGranted = useTelemetryStore(
     (s) => s.telemetryConsent === 'granted',
   )
-  const setTelemetryConsent = useTelemetryStore((s) => s.setTelemetryConsent)
   const onTelemetryToggle = useCallback(
-    () => setTelemetryConsent(telemetryGranted ? 'denied' : 'granted'),
-    [telemetryGranted, setTelemetryConsent],
+    () => (telemetryGranted ? denyTelemetryConsent() : grantTelemetryConsent()),
+    [telemetryGranted],
   )
 
   const dropdownItems: DropdownItem[] = useMemo(

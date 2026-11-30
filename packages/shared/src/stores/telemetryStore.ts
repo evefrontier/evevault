@@ -39,3 +39,38 @@ if (browser?.storage && !isWeb()) {
 export function isTelemetryGranted(): boolean {
   return useTelemetryStore.getState().telemetryConsent === 'granted'
 }
+
+/** Platform consent steps, e.g. Firefox's built-in data collection prompt. */
+export interface TelemetryConsentHooks {
+  /** Called from the user's click; resolves true when the platform grants. */
+  requestGrant?: () => Promise<boolean>
+  /** Called after the user turns statistics off. */
+  revoke?: () => Promise<void>
+}
+
+let consentHooks: TelemetryConsentHooks = {}
+
+export function setTelemetryConsentHooks(next: TelemetryConsentHooks): void {
+  consentHooks = next
+}
+
+/**
+ * Turns statistics on, asking the platform first when it has its own prompt.
+ * Must be called from a click handler. A refused prompt records `denied`.
+ */
+export async function grantTelemetryConsent(): Promise<boolean> {
+  let granted = true
+  if (consentHooks.requestGrant) {
+    granted = await consentHooks.requestGrant().catch(() => false)
+  }
+  useTelemetryStore
+    .getState()
+    .setTelemetryConsent(granted ? 'granted' : 'denied')
+  return granted
+}
+
+/** Turns statistics off, then withdraws any platform permission. */
+export async function denyTelemetryConsent(): Promise<void> {
+  useTelemetryStore.getState().setTelemetryConsent('denied')
+  await consentHooks.revoke?.().catch(() => {})
+}
