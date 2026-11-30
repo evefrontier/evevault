@@ -84,7 +84,7 @@ const ToggleRowContent = ({
   <>
     {getIdenticon(0)}
     <Text variant="label">{label}</Text>
-    <Switch isChecked={isChecked} onChange={() => onToggle()} />
+    <Switch isChecked={isChecked} onChange={() => onToggle()} label={label} />
   </>
 )
 

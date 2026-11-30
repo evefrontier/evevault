@@ -14,6 +14,8 @@ import type { ThemeToken } from '#/theme/colorTheme'
 export interface SwitchProps {
   isChecked: boolean
   onChange: (isChecked: boolean) => void
+  /** Accessible name for the switch, e.g. the visible label beside it. */
+  label?: string
   disabled?: boolean
   className?: string
   style?: CSSProperties
