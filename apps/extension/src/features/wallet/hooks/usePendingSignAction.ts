@@ -23,6 +23,7 @@ export type PopupResultPayload =
       effects: string
     }
   | { status: 'error'; error: string }
+  | { status: 'rejected'; error: string }
 
 /** Resolves true when the result was written, false when it was refused. */
 export type StoreResult = (result: PopupResultPayload) => Promise<boolean>
@@ -134,7 +135,9 @@ export function usePendingSignAction<TPending extends { requestId?: string }>({
     try {
       // Only close once the rejection is actually recorded; closing on a
       // refused write would leave the dApp request hanging with no response.
-      if (await storeErrorResult(rejectError, pending)) {
+      if (
+        await storeResult({ status: 'rejected', error: rejectError }, pending)
+      ) {
         window.close()
       } else {
         setError(rejectFailureError)

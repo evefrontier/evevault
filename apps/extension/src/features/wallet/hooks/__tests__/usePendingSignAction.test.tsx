@@ -213,7 +213,7 @@ describe('usePendingSignAction', () => {
       expect(closeSpy).not.toHaveBeenCalled()
     })
 
-    it('stores the reject error and closes the window on success', async () => {
+    it('stores a rejected result and closes the window on success', async () => {
       const action = { windowId: 2, requestId: 'req-close' }
       stubStorage(action)
       const closeSpy = vi
@@ -226,7 +226,7 @@ describe('usePendingSignAction', () => {
 
       expect(browser.storage.local.set).toHaveBeenCalledWith({
         transactionResult: {
-          status: 'error',
+          status: 'rejected',
           error: 'User rejected',
           windowId: 2,
           requestId: 'req-close',

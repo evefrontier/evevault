@@ -231,7 +231,10 @@ async function handleSponsoredTransaction(
           senderTabId,
           messageId: message.id,
         })
-      } else if (result.status === 'error' && senderTabId != null) {
+      } else if (
+        (result.status === 'error' || result.status === 'rejected') &&
+        senderTabId != null
+      ) {
         sendSponsoredError(
           senderTabId,
           message.id,

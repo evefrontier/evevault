@@ -210,7 +210,7 @@ async function handleApprovePopup(
         sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
         browser.storage.local.remove(['pendingAction', 'transactionResult'])
         detachApprovalListener()
-      } else if (result?.status === 'error') {
+      } else if (result?.status === 'error' || result?.status === 'rejected') {
         sendApprovalError(
           result,
           isSignAndExecute,
