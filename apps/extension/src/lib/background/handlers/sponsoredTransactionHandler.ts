@@ -25,7 +25,11 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
-import { clearApprovalStateFor, setPendingAction } from './approvalStorage'
+import {
+  APPROVAL_TIMEOUT_MS,
+  clearApprovalStateFor,
+  setPendingAction,
+} from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -286,15 +290,12 @@ async function handleSponsoredTransaction(
 
     registeredListener = coreListener
 
-    timeoutId = setTimeout(
-      () => {
-        detachSponsoredListener()
-        void clearApprovalStateFor(requestId)
-        recordSignOutcome('sign_sponsored_tx', 'abandoned')
-        log.warn('Sponsored transaction approval timed out', { senderTabId })
-      },
-      10 * 60 * 1000,
-    )
+    timeoutId = setTimeout(() => {
+      detachSponsoredListener()
+      void clearApprovalStateFor(requestId)
+      recordSignOutcome('sign_sponsored_tx', 'abandoned')
+      log.warn('Sponsored transaction approval timed out', { senderTabId })
+    }, APPROVAL_TIMEOUT_MS)
 
     browser.storage.onChanged.addListener(registeredListener)
 

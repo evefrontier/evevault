@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearApprovalStateFor, setPendingAction } from '../approvalStorage'
+import {
+  APPROVAL_TIMEOUT_MS,
+  clearApprovalStateFor,
+  setPendingAction,
+  takeStalePendingAction,
+} from '../approvalStorage'
 
 describe('approvalStorage', () => {
   const calls: string[] = []
@@ -46,5 +51,18 @@ describe('approvalStorage', () => {
     await cleanup
 
     expect(browser.storage.local.remove).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['older than the timeout', APPROVAL_TIMEOUT_MS, true],
+    ['still within the timeout', APPROVAL_TIMEOUT_MS - 1, false],
+  ])('takes a pending action %s', async (_label, age, taken) => {
+    const pendingAction = { action: 'sign_transaction', timestamp: 1_000 }
+    const stale = takeStalePendingAction(1_000 + age)
+    await vi.waitFor(() => expect(calls).toEqual(['get']))
+    releaseGet({ pendingAction })
+
+    expect(await stale).toEqual(taken ? pendingAction : null)
+    expect(calls).toEqual(taken ? ['get', 'remove'] : ['get'])
   })
 })

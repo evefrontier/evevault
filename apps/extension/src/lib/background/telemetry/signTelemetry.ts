@@ -4,6 +4,7 @@ import {
   type SIGN_ACTIONS,
   type SIGN_OUTCOMES,
 } from '@evevault/shared/telemetry'
+import { takeStalePendingAction } from '@/lib/background/handlers/approvalStorage'
 
 type SignAction = (typeof SIGN_ACTIONS)[number]
 type SignOutcome = (typeof SIGN_OUTCOMES)[number]
@@ -39,4 +40,12 @@ export function signOutcomeFor(status: unknown): SignOutcome | null {
 
 export function recordSignOutcome(action: SignAction, outcome: SignOutcome) {
   recordCount('vault_sign_requests_total', { action, outcome })
+}
+
+/** Records a request left open when the worker stopped as abandoned. */
+export async function recordStaleApprovalAbandoned(): Promise<void> {
+  const stale = await takeStalePendingAction()
+  if (stale && typeof stale.action === 'string') {
+    recordSignOutcome(signActionFor(stale.action), 'abandoned')
+  }
 }
