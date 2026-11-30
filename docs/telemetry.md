@@ -1,6 +1,6 @@
 # Usage statistics
 
-EVE Vault can send usage statistics: counts of how often signing, transactions and logins succeed or fail, and how long they take. They are used to detect outages and regressions.
+EVE Vault can send usage statistics: counts of how often signing, connecting and transactions succeed or fail, and how long transactions take to confirm. They are used to detect outages and regressions.
 
 **This is opt-in.** Nothing is sent until you choose **Allow** in the bar shown at the bottom of the screen after you first log in. You can change your choice at any time with the **Share usage statistics** switch in the account menu. Your choice is kept across logout.
 
@@ -42,14 +42,16 @@ Observations are batched in memory and sent roughly every 15–45 seconds, or on
 
 Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `<tier>` is the selected server's tier. They are sent without cookies or authorization headers. As with any web request, the server sees your IP address. The collector does not log it or attach it to the statistics.
 
+Metrics marked *not yet recorded* are part of the catalog but are not sent by this version.
+
 ### Counters
 
 | Metric | Labels |
 | --- | --- |
 | `vault_sign_requests_total` | `action`: `connect`, `sign_tx`, `sign_exec_tx`, `sign_sponsored_tx`, `sign_message`<br>`outcome`: `approved`, `rejected`, `error`, `abandoned`, `no_permission` |
 | `vault_tx_submit_total` | `source`: `dapp`, `wallet`, `sponsored`<br>`outcome`: `success`, `onchain_failure`, `rpc_error` |
-| `vault_login_total` | `flow`: `ext_popup`, `dapp_connect`, `web`<br>`step`: `idp`, `token_exchange`, `jwt_verify`, `zklogin_address`, `done`<br>`outcome`: `success`, `cancel`, `error` |
-| `vault_dependency_requests_total` | `dependency`: `sui_rpc`, `auth_provider`, `vault_api`<br>`outcome`: `ok`, `http_error`, `network_error` |
+| `vault_login_total` (*not yet recorded*) | `flow`: `ext_popup`, `dapp_connect`, `web`<br>`step`: `idp`, `token_exchange`, `jwt_verify`, `zklogin_address`, `done`<br>`outcome`: `success`, `cancel`, `error` |
+| `vault_dependency_requests_total` (*not yet recorded*) | `dependency`: `sui_rpc`, `auth_provider`, `vault_api`<br>`outcome`: `ok`, `http_error`, `network_error` |
 | `vault_connect_requests_total` | `origin`: `first_time`, `returning` (whether the dApp was connected before; the dApp itself is not sent) |
 
 ### Durations
@@ -57,8 +59,8 @@ Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `
 | Metric | Labels |
 | --- | --- |
 | `vault_tx_confirm_seconds` | `source` (as above) |
-| `vault_login_seconds` | `flow` (as above) |
-| `vault_dependency_seconds` | `dependency` (as above) |
+| `vault_login_seconds` (*not yet recorded*) | `flow` (as above) |
+| `vault_dependency_seconds` (*not yet recorded*) | `dependency` (as above) |
 
 ## Source
 
