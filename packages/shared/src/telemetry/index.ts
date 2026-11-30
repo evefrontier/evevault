@@ -12,7 +12,12 @@ export {
   setTelemetryContext,
 } from './context'
 export * from './metrics'
-export { recordCount, recordDuration, setTelemetrySink } from './record'
+export {
+  recordCount,
+  recordDuration,
+  recordObservation,
+  setTelemetrySink,
+} from './record'
 export {
   buildTelemetryPayload,
   sendTelemetryBatch,

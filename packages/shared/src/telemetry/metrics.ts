@@ -126,3 +126,6 @@ export function isValidObservation(obs: TelemetryObservation): boolean {
     obs.v >= 0
   )
 }
+
+/** Runtime message type a popup uses to hand observations to the background. */
+export const TELEMETRY_RECORD_MESSAGE = 'telemetry_record'

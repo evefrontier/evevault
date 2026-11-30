@@ -13,6 +13,7 @@ import {
   isValidObservation,
   recordCount,
   recordDuration,
+  recordObservation,
   sendTelemetryBatch,
   setTelemetrySink,
   type TelemetryObservation,
@@ -109,6 +110,15 @@ describe('recordCount / recordDuration', () => {
       l: { flow: 'web' },
       v: 1230,
     })
+  })
+
+  it('accepts well-formed observations from other contexts', () => {
+    useTelemetryStore.setState({ telemetryConsent: 'granted' })
+    recordObservation(signObs)
+    recordObservation({ m: 'vault_sign_requests_total', l: 'x', v: 1 })
+    recordObservation(null)
+    expect(sink).toHaveBeenCalledTimes(1)
+    expect(sink).toHaveBeenCalledWith(signObs)
   })
 
   it('drops invalid label values at runtime', () => {

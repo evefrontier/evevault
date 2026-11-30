@@ -22,6 +22,24 @@ function emit(obs: TelemetryObservation): void {
   sink(obs)
 }
 
+function isObservationShape(value: unknown): value is TelemetryObservation {
+  if (typeof value !== 'object' || value === null) return false
+  const { m, l, v } = value as Record<string, unknown>
+  return (
+    typeof m === 'string' &&
+    typeof v === 'number' &&
+    typeof l === 'object' &&
+    l !== null &&
+    Object.values(l).every((x) => typeof x === 'string')
+  )
+}
+
+/** Accepts an observation from another context (e.g. a popup message). */
+export function recordObservation(value: unknown): void {
+  if (!isObservationShape(value)) return
+  emit({ m: value.m, l: { ...value.l }, v: value.v })
+}
+
 /** Increments a counter by one. Dropped unless consent is granted. */
 export function recordCount<N extends CounterName>(
   name: N,
