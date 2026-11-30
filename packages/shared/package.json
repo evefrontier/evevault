@@ -83,6 +83,10 @@
       "development": "./src/stores/*.ts",
       "default": "./dist/stores/*.js"
     },
+    "./telemetry": {
+      "development": "./src/telemetry/index.ts",
+      "default": "./dist/telemetry/index.js"
+    },
     "./hooks": {
       "development": "./src/hooks/index.ts",
       "default": "./dist/hooks/index.js"
