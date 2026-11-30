@@ -132,14 +132,19 @@ export interface TelemetryObservation {
   v: number
 }
 
+// Ignores inherited keys such as `constructor` or `toString`.
+const hasOwn = (obj: object, key: string) => Object.keys(obj).includes(key)
+
 /** Returns true when every label key and value is in the catalog for `m`. */
 export function isValidObservation(obs: TelemetryObservation): boolean {
+  if (!hasOwn(METRIC_CATALOG, obs.m)) return false
   const allowed = METRIC_CATALOG[obs.m]
-  if (!allowed) return false
   const keys = Object.keys(obs.l)
   if (keys.length !== Object.keys(allowed).length) return false
   return (
-    keys.every((key) => allowed[key]?.includes(obs.l[key] ?? '')) &&
+    keys.every(
+      (key) => hasOwn(allowed, key) && allowed[key].includes(obs.l[key] ?? ''),
+    ) &&
     Number.isFinite(obs.v) &&
     obs.v >= 0
   )

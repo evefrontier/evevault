@@ -72,6 +72,22 @@ describe('isValidObservation', () => {
     expect(isValidObservation({ ...signObs, v: -1 })).toBe(false)
     expect(isValidObservation({ ...signObs, v: Number.NaN })).toBe(false)
   })
+
+  it('rejects inherited metric names and label keys', () => {
+    expect(
+      isValidObservation({
+        m: 'constructor' as TelemetryObservation['m'],
+        l: {},
+        v: 1,
+      }),
+    ).toBe(false)
+    expect(
+      isValidObservation({
+        ...signObs,
+        l: { action: 'sign_tx', toString: 'approved' },
+      }),
+    ).toBe(false)
+  })
 })
 
 describe('recordCount / recordDuration', () => {
