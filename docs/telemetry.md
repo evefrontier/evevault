@@ -19,7 +19,7 @@ Every value sent comes from the fixed lists below. Code that tries to record any
 
 ## What is sent
 
-Observations are batched in memory and sent roughly every 15–45 seconds, or once 25 have built up. Each request looks like this:
+Observations are batched in memory and sent once 25 have built up, or after a short random delay: roughly 15–45 seconds on the web, and 2.5–7.5 seconds in the extension, whose background worker can be stopped when idle. Each request looks like this:
 
 ```json
 {
@@ -49,7 +49,7 @@ While statistics are on, Vault's other requests to the EVE Frontier API (sign-in
 
 These headers are not sent while statistics are off.
 
-Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `<tier>` is the selected server's tier. They are sent without cookies or authorization headers. As with any web request, the server sees your IP address. The collector does not log it or attach it to the statistics.
+Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `<tier>` is the selected server's tier. They are sent without cookies or authorization headers. As with any web request, the server sees your IP address. The collector does not store it or attach it to the statistics, but the infrastructure in front of the API, such as load balancers, may keep standard access logs as it does for every API request.
 
 Metrics marked *not yet recorded* are part of the catalog but are not sent by this version.
 
