@@ -5,10 +5,16 @@ const {
   mockUseTransactionSigning,
   mockUseWalletSigningContext,
   mockAddressAliasModule,
+  mockRecordCount,
 } = vi.hoisted(() => ({
   mockUseTransactionSigning: vi.fn(),
   mockUseWalletSigningContext: vi.fn(),
   mockAddressAliasModule: '0xaddress_alias_module',
+  mockRecordCount: vi.fn(),
+}))
+
+vi.mock('@evevault/shared/telemetry', () => ({
+  recordCount: mockRecordCount,
 }))
 
 vi.mock('@/features/wallet/hooks', () => ({
@@ -121,7 +127,49 @@ beforeEach(() => {
   })
 })
 
+import { parseExecResult } from '@/features/wallet/components/parseExecResult'
 import SignAndExecuteTransaction from '../SignExecuteTransaction'
+
+// Renders with a pending transaction and returns the onSign callback that
+// approving hands to withSigning.
+async function captureOnSign(executeTransaction: () => Promise<unknown>) {
+  const execSuiClient = { executeTransaction: vi.fn(executeTransaction) }
+  mockUseWalletSigningContext.mockReturnValue({
+    suiClient: execSuiClient,
+    isLocalnet: false,
+    sign: vi.fn(),
+    chain: 'sui:testnet',
+  })
+  let capturedCb:
+    | ((result: Record<string, unknown>) => Promise<void>)
+    | undefined
+  mockUseTransactionSigning.mockReturnValue({
+    pendingTransaction: {
+      windowId: 1,
+      requestId: 'r1',
+      reviewValue: { commands: [], inputs: [] },
+      displayValue: '{}',
+      chain: 'sui:testnet',
+      account: { address: '0xabc' },
+    },
+    loading: false,
+    error: null,
+    auth: {},
+    handleReject: vi.fn(),
+    withSigning: vi.fn(
+      async (cb: (r: Record<string, unknown>) => Promise<void>) => {
+        capturedCb = cb
+      },
+    ),
+    storeResult: vi.fn(() => Promise.resolve(true)),
+    suiClient: execSuiClient,
+  })
+  render(<SignAndExecuteTransaction />)
+  fireEvent.click(screen.getByTestId('approve-btn'))
+  await waitFor(() => expect(capturedCb).toBeDefined())
+  return (result: Record<string, unknown>) =>
+    (capturedCb as (r: Record<string, unknown>) => Promise<void>)(result)
+}
 
 describe('SignAndExecuteTransaction', () => {
   it('renders loading state when there is no pending transaction', () => {
@@ -228,5 +276,37 @@ describe('SignAndExecuteTransaction', () => {
     await expect(
       capturedCb!({ bytes: 'b64', signature: 'sig', txb: {}, windowId: 1 }),
     ).rejects.toThrow('Failed to record the signing result')
+  })
+
+  describe('telemetry', () => {
+    const signed = { bytes: 'b64', signature: 'sig', txb: {}, windowId: 1 }
+
+    it('records an rpc error when submitting fails', async () => {
+      const onSign = await captureOnSign(() =>
+        Promise.reject(new Error('rpc down')),
+      )
+
+      await expect(onSign(signed)).rejects.toThrow('rpc down')
+      expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
+        source: 'dapp',
+        outcome: 'rpc_error',
+      })
+    })
+
+    it.each([
+      ['FailedTransaction', 'onchain_failure'],
+      ['Transaction', 'rpc_error'],
+    ])('records a %s result that fails to parse as %s', async (kind, outcome) => {
+      vi.mocked(parseExecResult).mockImplementationOnce(() => {
+        throw new Error('unparseable')
+      })
+      const onSign = await captureOnSign(() => Promise.resolve({ $kind: kind }))
+
+      await expect(onSign(signed)).rejects.toThrow('unparseable')
+      expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
+        source: 'dapp',
+        outcome,
+      })
+    })
   })
 })

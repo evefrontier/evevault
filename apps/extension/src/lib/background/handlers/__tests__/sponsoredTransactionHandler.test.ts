@@ -1,6 +1,75 @@
 import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
-import { describe, expect, it } from 'vitest'
-import { toSponsoredInput } from '../sponsoredTransactionHandler'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Browser } from 'wxt/browser'
+import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
+import {
+  handleSponsoredTransaction,
+  toSponsoredInput,
+} from '../sponsoredTransactionHandler'
+
+const REQUEST_ID = '22222222-2222-2222-2222-222222222222'
+
+type StorageListener = (changes: {
+  [key: string]: Browser.storage.StorageChange
+}) => void
+
+const { mocks, logMethods } = vi.hoisted(() => ({
+  mocks: {
+    executeSponsoredTransaction: vi.fn(),
+    fetchUnsignedSponsoredTransaction: vi.fn(),
+    getJwt: vi.fn(),
+    requireSigningPermission: vi.fn(),
+    openPopupWindow: vi.fn(),
+    sendToTab: vi.fn(),
+    recordCount: vi.fn(),
+    recordDuration: vi.fn(),
+  },
+  logMethods: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}))
+
+vi.mock(
+  '@evefrontier/wallet-core/sponsored-transaction',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@evefrontier/wallet-core/sponsored-transaction')
+    >()),
+    executeSponsoredTransaction: mocks.executeSponsoredTransaction,
+    fetchUnsignedSponsoredTransaction: mocks.fetchUnsignedSponsoredTransaction,
+  }),
+)
+
+vi.mock('@evevault/shared/auth', () => ({
+  getApiContext: () => ({ apiBaseUrl: 'https://api.test', tenant: 'live' }),
+  getJwt: mocks.getJwt,
+  getStoredChain: async () => 'sui:testnet',
+}))
+
+vi.mock('@evevault/shared/telemetry', () => ({
+  recordCount: mocks.recordCount,
+  recordDuration: mocks.recordDuration,
+}))
+
+vi.mock('@evevault/shared/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/utils')>()),
+  createLogger: () => logMethods,
+}))
+
+vi.mock('@/lib/background/messaging/tabMessaging', () => ({
+  sendToTab: mocks.sendToTab,
+}))
+
+vi.mock('@/lib/background/services/popupWindow', () => ({
+  openPopupWindow: mocks.openPopupWindow,
+}))
+
+vi.mock('../signingPermissions', () => ({
+  requireSigningPermission: mocks.requireSigningPermission,
+}))
 
 const metadata = { name: 'Name', description: '', url: '' }
 
@@ -43,5 +112,202 @@ describe('toSponsoredInput', () => {
     expect(() => toSponsoredInput(message)).toThrow(
       `Invalid sponsored transaction request: ${message.action}`,
     )
+  })
+})
+
+describe('handleSponsoredTransaction', () => {
+  let storageListeners: StorageListener[]
+
+  const message = {
+    id: 'sp1',
+    message: {
+      action: SponsoredTransactionActions.SET_POWER_GRID,
+      entityId: '1',
+      on: true,
+    },
+  } as EveFrontierSponsoredTransactionMessage
+
+  const fromTab = { tab: { id: 7 } } as Browser.runtime.MessageSender
+
+  const signOutcome = (outcome: string) => [
+    'vault_sign_requests_total',
+    { action: 'sign_sponsored_tx', outcome },
+  ]
+  const submitOutcome = (outcome: string) => [
+    'vault_tx_submit_total',
+    { source: 'sponsored', outcome },
+  ]
+
+  beforeEach(() => {
+    storageListeners = []
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(REQUEST_ID)
+    mocks.getJwt.mockResolvedValue({ id_token: 'id-token' })
+    mocks.requireSigningPermission.mockResolvedValue({
+      allowed: true,
+      context: { origin: 'https://dapp.example' },
+    })
+    mocks.fetchUnsignedSponsoredTransaction.mockResolvedValue({
+      bcsDataB64Bytes: 'bcs',
+      preparationId: 'prep-1',
+    })
+    mocks.openPopupWindow.mockResolvedValue(99)
+    vi.stubGlobal('browser', {
+      storage: {
+        local: {
+          set: vi.fn(async () => undefined),
+          get: vi.fn(async () => ({})),
+          remove: vi.fn(async () => undefined),
+        },
+        onChanged: {
+          addListener: vi.fn((fn: StorageListener) => {
+            storageListeners.push(fn)
+          }),
+          removeListener: vi.fn(),
+        },
+      },
+    } as unknown as typeof browser)
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+  })
+
+  async function startRequest() {
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+    const listener = storageListeners.at(-1)
+    if (!listener) throw new Error('expected a storage listener')
+    return (result: Record<string, unknown>) =>
+      listener({
+        transactionResult: {
+          newValue: { windowId: 99, requestId: REQUEST_ID, ...result },
+        },
+      })
+  }
+
+  it('records an error when there is no session', async () => {
+    mocks.getJwt.mockResolvedValue(null)
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+    expect(mocks.sendToTab).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ type: 'sign_sponsored_transaction_error' }),
+    )
+  })
+
+  it('records no_permission when the site is not connected', async () => {
+    mocks.requireSigningPermission.mockResolvedValue({
+      allowed: false,
+      error: 'not connected',
+    })
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.recordCount).toHaveBeenCalledWith(
+      ...signOutcome('no_permission'),
+    )
+  })
+
+  it('records an error when preparing the transaction fails', async () => {
+    mocks.fetchUnsignedSponsoredTransaction.mockRejectedValue(
+      new Error('prepare failed'),
+    )
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      type: 'sign_sponsored_transaction_error',
+      error: 'prepare failed',
+      id: 'sp1',
+    })
+  })
+
+  it('records an approved request that lands on chain', async () => {
+    mocks.executeSponsoredTransaction.mockResolvedValue({
+      digest: 'digest',
+      executionStatus: 'success',
+    })
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
+
+    await vi.waitFor(() =>
+      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+        type: 'sign_success',
+        digest: 'digest',
+        executionStatus: 'success',
+        id: 'sp1',
+      }),
+    )
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('approved'))
+    expect(mocks.recordCount).toHaveBeenCalledWith(...submitOutcome('success'))
+    expect(mocks.recordDuration).toHaveBeenCalledWith(
+      'vault_tx_confirm_seconds',
+      { source: 'sponsored' },
+      expect.any(Number),
+    )
+  })
+
+  it('records an on-chain failure', async () => {
+    mocks.executeSponsoredTransaction.mockResolvedValue({
+      digest: 'digest',
+      executionStatus: 'failure',
+    })
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
+
+    await vi.waitFor(() =>
+      expect(mocks.recordCount).toHaveBeenCalledWith(
+        ...submitOutcome('onchain_failure'),
+      ),
+    )
+  })
+
+  it('records an rpc error when execution fails', async () => {
+    mocks.executeSponsoredTransaction.mockRejectedValue(new Error('down'))
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
+
+    await vi.waitFor(() =>
+      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+        type: 'sign_sponsored_transaction_error',
+        error: 'down',
+        id: 'sp1',
+      }),
+    )
+    expect(mocks.recordCount).toHaveBeenCalledWith(
+      ...submitOutcome('rpc_error'),
+    )
+  })
+
+  it('records a rejection and tells the page', async () => {
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'rejected' })
+
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('rejected'))
+    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      type: 'sign_sponsored_transaction_error',
+      error: 'Transaction rejected or failed',
+      id: 'sp1',
+    })
+  })
+
+  it('records an abandoned request and clears only its own storage', async () => {
+    vi.useFakeTimers()
+    vi.mocked(browser.storage.local.get).mockResolvedValue({
+      pendingAction: { requestId: 'newer-request' },
+    })
+    await startRequest()
+
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('abandoned'))
+    expect(browser.storage.local.remove).not.toHaveBeenCalled()
   })
 })
