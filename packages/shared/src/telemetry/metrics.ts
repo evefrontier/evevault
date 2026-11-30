@@ -96,6 +96,9 @@ export type CounterName = keyof CounterLabels
 export type HistogramName = keyof HistogramLabels
 export type MetricName = CounterName | HistogramName
 
+/** Largest duration the collector accepts; longer ones are clamped. */
+export const MAX_DURATION_MS = 600_000
+
 /** Metrics whose values are durations in milliseconds. */
 export const HISTOGRAM_NAMES: readonly HistogramName[] = [
   'vault_tx_confirm_seconds',
@@ -146,7 +149,11 @@ export function isValidObservation(obs: TelemetryObservation): boolean {
       (key) => hasOwn(allowed, key) && allowed[key].includes(obs.l[key] ?? ''),
     ) &&
     Number.isFinite(obs.v) &&
-    obs.v >= 0
+    obs.v >= 0 &&
+    !(
+      HISTOGRAM_NAMES.includes(obs.m as HistogramName) &&
+      obs.v > MAX_DURATION_MS
+    )
   )
 }
 

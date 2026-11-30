@@ -5,6 +5,7 @@ import {
   type HistogramLabels,
   type HistogramName,
   isValidObservation,
+  MAX_DURATION_MS,
   type TelemetryObservation,
 } from './metrics'
 
@@ -71,11 +72,15 @@ export function recordCount<N extends CounterName>(
   emit({ m: name, l: { ...labels }, v: 1 })
 }
 
-/** Records a duration, rounded to 10 ms. Dropped unless consent is granted. */
+/**
+ * Records a duration, rounded to 10 ms and capped at the collector's limit.
+ * Dropped unless consent is granted.
+ */
 export function recordDuration<N extends HistogramName>(
   name: N,
   labels: HistogramLabels[N],
   ms: number,
 ): void {
-  emit({ m: name, l: { ...labels }, v: Math.max(0, Math.round(ms / 10) * 10) })
+  const v = Math.min(MAX_DURATION_MS, Math.max(0, Math.round(ms / 10) * 10))
+  emit({ m: name, l: { ...labels }, v })
 }

@@ -11,6 +11,7 @@ import { useTelemetryStore } from '#/stores/telemetryStore'
 import {
   createTelemetryBuffer,
   isValidObservation,
+  MAX_DURATION_MS,
   recordCount,
   recordDuration,
   recordObservation,
@@ -71,6 +72,16 @@ describe('isValidObservation', () => {
     ).toBe(false)
     expect(isValidObservation({ ...signObs, v: -1 })).toBe(false)
     expect(isValidObservation({ ...signObs, v: Number.NaN })).toBe(false)
+  })
+
+  it('rejects durations above the collector limit', () => {
+    const obs: TelemetryObservation = {
+      m: 'vault_tx_confirm_seconds',
+      l: { source: 'wallet' },
+      v: MAX_DURATION_MS,
+    }
+    expect(isValidObservation(obs)).toBe(true)
+    expect(isValidObservation({ ...obs, v: MAX_DURATION_MS + 10 })).toBe(false)
   })
 
   it('rejects inherited metric names and label keys', () => {
@@ -135,6 +146,16 @@ describe('recordCount / recordDuration', () => {
     recordObservation(null)
     expect(sink).toHaveBeenCalledTimes(1)
     expect(sink).toHaveBeenCalledWith(signObs)
+  })
+
+  it('clamps durations to the collector limit', () => {
+    useTelemetryStore.setState({ telemetryConsent: 'granted' })
+    recordDuration('vault_login_seconds', { flow: 'web' }, MAX_DURATION_MS * 2)
+    expect(sink).toHaveBeenCalledWith({
+      m: 'vault_login_seconds',
+      l: { flow: 'web' },
+      v: MAX_DURATION_MS,
+    })
   })
 
   it.each([
