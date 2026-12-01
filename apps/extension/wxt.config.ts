@@ -178,6 +178,12 @@ export default defineConfig(() => {
             gecko: {
               id: 'evevault@evefrontier.com',
               strict_min_version: '153.0',
+              // Login tokens and signed transactions are sent as part of
+              // normal use; usage statistics are opt-in (docs/telemetry.md).
+              data_collection_permissions: {
+                required: ['authenticationInfo', 'financialAndPaymentInfo'],
+                optional: ['technicalAndInteraction'],
+              },
             },
           }
           // No offscreen API on Firefox; the keeper runs in-process.

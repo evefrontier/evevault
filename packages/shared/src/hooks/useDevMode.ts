@@ -43,6 +43,8 @@ export function useDevMode() {
         suiClient,
         txBytes: new Uint8Array(txb),
         sign,
+        // Test transactions are not usage statistics.
+        recordTelemetry: false,
       })
 
       setTxDigest(digest)

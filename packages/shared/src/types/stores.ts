@@ -120,3 +120,10 @@ export interface TokenListState {
   removeToken: (chain: SuiChain, coinType: string) => void
   clearTokens: (chain?: SuiChain) => void
 }
+
+export type TelemetryConsent = 'unset' | 'granted' | 'denied'
+
+export interface TelemetryState {
+  telemetryConsent: TelemetryConsent
+  setTelemetryConsent: (consent: Exclude<TelemetryConsent, 'unset'>) => void
+}

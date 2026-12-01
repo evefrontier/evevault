@@ -35,6 +35,15 @@ const { logger, mocks } = vi.hoisted(() => ({
   },
 }))
 
+const { mockRecordObservation } = vi.hoisted(() => ({
+  mockRecordObservation: vi.fn(),
+}))
+
+vi.mock('@evevault/shared/telemetry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/telemetry')>()),
+  recordObservation: mockRecordObservation,
+}))
+
 vi.mock('@/lib/background/services/dappPermissions', () => ({
   getDappRequestContext: mocks.getDappRequestContext,
   revokeDappPermission: mocks.revokeDappPermission,
@@ -599,5 +608,43 @@ describe('handleMessage route policy — Firefox (moz-extension)', () => {
       type: 'auth_error',
       error: { message: 'Unauthorized message sender' },
     })
+  })
+})
+
+describe('telemetry_record route', () => {
+  beforeEach(() => {
+    installBrowserMock()
+    vi.clearAllMocks()
+  })
+
+  const observation = {
+    m: 'vault_sign_requests_total',
+    l: { action: 'sign_tx', outcome: 'approved' },
+    v: 1,
+  }
+
+  it('forwards observations from extension pages', () => {
+    const sendResponse = vi.fn()
+    const result = handleMessage(
+      { type: 'telemetry_record', observation },
+      extensionSender(),
+      sendResponse,
+    )
+    expect(result).toBeUndefined()
+    expect(mockRecordObservation).toHaveBeenCalledWith(observation)
+    expect(sendResponse).not.toHaveBeenCalled()
+  })
+
+  it('rejects observations from dApp pages', () => {
+    const sendResponse = vi.fn()
+    handleMessage(
+      { type: 'telemetry_record', observation },
+      dappSender(),
+      sendResponse,
+    )
+    expect(mockRecordObservation).not.toHaveBeenCalled()
+    expect(sendResponse).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'auth_error' }),
+    )
   })
 })

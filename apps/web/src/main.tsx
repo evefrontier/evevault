@@ -11,6 +11,7 @@ import './styles/index.css'
 import { Button, ToastProvider } from '@evevault/shared/components'
 import { createLogger, renderBootError } from '@evevault/shared/utils'
 import { requestPersistentStorage } from '@/lib/persistentStorage'
+import { initWebTelemetry } from '@/lib/telemetry'
 
 const log = createLogger()
 
@@ -20,6 +21,8 @@ applyTheme('dark')
 // Ask the browser to keep the vault's IndexedDB storage out of the
 // best-effort eviction bucket so the keypair survives idle periods.
 void requestPersistentStorage()
+
+initWebTelemetry()
 
 // Error boundary component
 class ErrorBoundary extends React.Component<

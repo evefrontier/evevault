@@ -1,5 +1,6 @@
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import type { SuiChain } from '@mysten/wallet-standard'
+import { recordCount, recordDuration } from '#/telemetry/record'
 import { createLogger } from '#/utils/logger'
 import { withZkLoginEpochRetry } from './zkEpochRetry'
 
@@ -32,41 +33,82 @@ type SignTransactionFn = (
  * Throws TransactionFailedError when the chain executes the transaction but
  * reports it as failed, or when a successful response is missing a digest
  * (this is never retried).
+ *
+ * Records submission telemetry unless `recordTelemetry` is false.
  */
 export const signAndExecuteTransaction = async ({
   chain,
   suiClient,
   txBytes,
   sign,
+  recordTelemetry = true,
 }: {
   chain: SuiChain
   suiClient: SuiGrpcClient
   txBytes: Uint8Array
   sign: SignTransactionFn
-}): Promise<string> =>
-  withZkLoginEpochRetry(chain, async () => {
-    const { signature } = await sign('TransactionData', txBytes)
+  recordTelemetry?: boolean
+}): Promise<string> => {
+  // Set at submission, so signing and proof fetching are not timed.
+  let submittedAt = 0
+  // Signing failures (e.g. a locked vault) are not submission failures.
+  let phase = 'sign' as 'sign' | 'execute'
+  try {
+    const digest = await withZkLoginEpochRetry(chain, async () => {
+      phase = 'sign'
+      const { signature } = await sign('TransactionData', txBytes)
+      phase = 'execute'
 
-    log.debug('Transaction signed', {
-      bytesLength: txBytes.length,
-      signatureLength: signature.length,
+      log.debug('Transaction signed', {
+        bytesLength: txBytes.length,
+        signatureLength: signature.length,
+      })
+
+      submittedAt = Date.now()
+      const result = await suiClient.core.executeTransaction({
+        transaction: txBytes,
+        signatures: [signature],
+      })
+
+      // @mysten/sui 2.x: discriminated union Transaction | FailedTransaction
+      if ('$kind' in result && result.$kind === 'FailedTransaction') {
+        throw new TransactionFailedError()
+      }
+
+      const digest = (result as { Transaction: { digest?: string | null } })
+        .Transaction?.digest
+      if (!digest) {
+        throw new TransactionFailedError()
+      }
+      log.info('Transaction executed', { digest })
+      return digest
     })
-
-    const result = await suiClient.core.executeTransaction({
-      transaction: txBytes,
-      signatures: [signature],
-    })
-
-    // @mysten/sui 2.x: discriminated union Transaction | FailedTransaction
-    if ('$kind' in result && result.$kind === 'FailedTransaction') {
-      throw new TransactionFailedError()
+    if (recordTelemetry) {
+      recordCount('vault_tx_submit_total', {
+        source: 'wallet',
+        outcome: 'success',
+      })
+      recordDuration(
+        'vault_tx_confirm_seconds',
+        { source: 'wallet' },
+        Date.now() - submittedAt,
+      )
     }
-
-    const digest = (result as { Transaction: { digest?: string | null } })
-      .Transaction?.digest
-    if (!digest) {
-      throw new TransactionFailedError()
-    }
-    log.info('Transaction executed', { digest })
     return digest
-  })
+  } catch (error) {
+    if (recordTelemetry) {
+      if (error instanceof TransactionFailedError) {
+        recordCount('vault_tx_submit_total', {
+          source: 'wallet',
+          outcome: 'onchain_failure',
+        })
+      } else if (phase === 'execute') {
+        recordCount('vault_tx_submit_total', {
+          source: 'wallet',
+          outcome: 'rpc_error',
+        })
+      }
+    }
+    throw error
+  }
+}

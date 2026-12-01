@@ -181,6 +181,7 @@ evevault/
 - [Release extension (CI)](./docs/RELEASE_EXTENSION.md) — GitHub Actions ZIP
 - [ADR: hybrid monorepo structure](./docs/adr/001-hybrid-monorepo-structure.md)
 - [Troubleshooting](./docs/TROUBLESHOOTING.md)
+- [Usage statistics](./docs/telemetry.md): what the opt-in usage statistics send and what they never include
 - [Architecture (zkLogin / auth)](https://github.com/evefrontier/architecture-decision-log/blob/main/adr/0008-zklogin-implementation-auth-flow.md) — external ADR
 
 ## Usage

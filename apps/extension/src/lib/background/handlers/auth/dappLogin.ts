@@ -5,6 +5,7 @@ import {
   getZkLoginAddress,
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
+import { recordCount } from '@evevault/shared/telemetry'
 import type { DappRequestContext, JwtResponse } from '@evevault/shared/types'
 import {
   isLocalnetChain,
@@ -25,6 +26,7 @@ import {
 } from '@/lib/background/services/dappPermissions'
 import { getAuthRequest } from '@/lib/background/services/oauthService'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
+import { recordSignOutcome } from '@/lib/background/telemetry/signTelemetry'
 import type { MessageWithId } from '@/lib/background/types'
 import { sendToKeeper } from '../vaultHandlers'
 import {
@@ -374,6 +376,7 @@ async function completeDappConnect({
 }: DappConnectCompletionOptions): Promise<void> {
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {
+    if (!silent) recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(target, ids, result.error)
     return
   }
@@ -386,7 +389,12 @@ async function completeDappConnect({
       return
     }
   } else {
+    const returning = await hasDappPermission(dappContext.origin, chain)
     await grantDappPermission(dappContext, chain)
+    recordSignOutcome('connect', 'approved')
+    recordCount('vault_connect_requests_total', {
+      origin: returning ? 'returning' : 'first_time',
+    })
   }
 
   log.debug('Connect: sending auth_success with account metadata', {
@@ -456,6 +464,19 @@ async function ensureNonce(
   return nonce
 }
 
+// launchWebAuthFlow's rejection messages when the user closes or cancels
+// sign-in (Chrome, Firefox). Other rejections are failures.
+const AUTH_FLOW_CANCEL_MESSAGES = [
+  'The user did not approve access.',
+  'User cancelled or denied access.',
+]
+
+function isAuthFlowCancelled(error: unknown): boolean {
+  return (
+    error instanceof Error && AUTH_FLOW_CANCEL_MESSAGES.includes(error.message)
+  )
+}
+
 // Processes the redirect URL from browser.identity.launchWebAuthFlow: exchanges
 // the auth code for a JWT, stores it, and sends auth_success to the originating tab.
 // `error` carries a launchWebAuthFlow rejection (user-cancel, no redirect).
@@ -482,6 +503,10 @@ async function handleOAuthCallback(
 
   if (!responseUrl) {
     log.error('Auth flow returned no response', error)
+    recordSignOutcome(
+      'connect',
+      isAuthFlowCancelled(error) ? 'rejected' : 'error',
+    )
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -492,6 +517,7 @@ async function handleOAuthCallback(
   }
 
   if (extractState(responseUrl) !== state) {
+    recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -502,6 +528,7 @@ async function handleOAuthCallback(
 
   const authCode = extractAuthCode(responseUrl)
   if (!authCode) {
+    recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -530,6 +557,7 @@ async function handleOAuthCallback(
     })
   } catch (error) {
     log.error('Token exchange failed', error)
+    recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(
       target,
       ids,

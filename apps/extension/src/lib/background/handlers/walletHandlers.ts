@@ -7,7 +7,17 @@ import {
   sendToTab,
 } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
+import {
+  recordSignOutcome,
+  signActionFor,
+  signOutcomeFor,
+} from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
+import {
+  APPROVAL_TIMEOUT_MS,
+  clearApprovalStateFor,
+  setPendingAction,
+} from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -141,6 +151,7 @@ async function handleApprovePopup(
   sendResponse: (response?: unknown) => void,
 ): Promise<boolean> {
   const { action } = message
+  const signAction = signActionFor(action)
 
   try {
     log.info('Wallet action request received', { action: message.action })
@@ -151,6 +162,7 @@ async function handleApprovePopup(
       getRequestedChain(message),
     )
     if (!permission.allowed) {
+      recordSignOutcome(signAction, 'no_permission')
       sendImmediateSigningError(
         senderTabId,
         action,
@@ -173,15 +185,13 @@ async function handleApprovePopup(
 
     const requestId = crypto.randomUUID()
 
-    await browser.storage.local.set({
-      pendingAction: {
-        ...message,
-        windowId,
-        requestId,
-        senderTabId,
-        timestamp: Date.now(),
-        dapp: permission.context,
-      },
+    await setPendingAction({
+      ...message,
+      windowId,
+      requestId,
+      senderTabId,
+      timestamp: Date.now(),
+      dapp: permission.context,
     })
 
     const isSignAndExecute =
@@ -203,14 +213,19 @@ async function handleApprovePopup(
       const result = changes.transactionResult?.newValue
       if (!isApprovalResultForRequest(result, windowId, requestId)) return
 
-      const isSuccess =
-        result?.status === 'signed' || result?.status === 'signed_and_executed'
+      // Anything else leaves the request, and its timeout, pending.
+      const outcome = signOutcomeFor(result.status)
+      if (!outcome) return
 
-      if (isSuccess && typeof senderTabId === 'number') {
-        sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        detachApprovalListener()
-      } else if (result?.status === 'error') {
+      detachApprovalListener()
+      void clearApprovalStateFor(requestId)
+      recordSignOutcome(signAction, outcome)
+
+      if (outcome === 'approved') {
+        if (typeof senderTabId === 'number') {
+          sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
+        }
+      } else {
         sendApprovalError(
           result,
           isSignAndExecute,
@@ -218,32 +233,24 @@ async function handleApprovePopup(
           action,
           message.id,
         )
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        detachApprovalListener()
       }
     }
 
-    registeredListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      clearTimeout(timeoutId)
-      coreListener(changes)
-    }
+    registeredListener = coreListener
 
-    timeoutId = setTimeout(
-      () => {
-        detachApprovalListener()
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        log.warn('Transaction approval timed out', { action, senderTabId })
-      },
-      10 * 60 * 1000,
-    )
+    timeoutId = setTimeout(() => {
+      detachApprovalListener()
+      void clearApprovalStateFor(requestId)
+      recordSignOutcome(signAction, 'abandoned')
+      log.warn('Transaction approval timed out', { action, senderTabId })
+    }, APPROVAL_TIMEOUT_MS)
 
     browser.storage.onChanged.addListener(registeredListener)
 
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    recordSignOutcome(signAction, 'error')
     const errorMessage = toErrorMessage(error, 'Unknown error occurred')
     sendImmediateSigningError(sender.tab?.id, action, message.id, errorMessage)
     sendResponse({

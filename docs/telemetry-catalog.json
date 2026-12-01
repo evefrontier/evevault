@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "surfaces": ["web", "ext-chrome", "ext-firefox", "ext"],
+  "tenants": ["live", "ptu", "other"],
+  "metrics": {
+    "vault_sign_requests_total": {
+      "type": "counter",
+      "labels": {
+        "action": [
+          "connect",
+          "sign_tx",
+          "sign_exec_tx",
+          "sign_sponsored_tx",
+          "sign_message"
+        ],
+        "outcome": [
+          "approved",
+          "rejected",
+          "error",
+          "abandoned",
+          "no_permission"
+        ]
+      }
+    },
+    "vault_tx_submit_total": {
+      "type": "counter",
+      "labels": {
+        "source": ["dapp", "wallet", "sponsored"],
+        "outcome": ["success", "onchain_failure", "rpc_error"]
+      }
+    },
+    "vault_login_total": {
+      "type": "counter",
+      "labels": {
+        "flow": ["ext_popup", "dapp_connect", "web"],
+        "step": [
+          "idp",
+          "token_exchange",
+          "jwt_verify",
+          "zklogin_address",
+          "done"
+        ],
+        "outcome": ["success", "cancel", "error"]
+      }
+    },
+    "vault_dependency_requests_total": {
+      "type": "counter",
+      "labels": {
+        "dependency": ["sui_rpc", "auth_provider", "vault_api"],
+        "outcome": ["ok", "http_error", "network_error"]
+      }
+    },
+    "vault_connect_requests_total": {
+      "type": "counter",
+      "labels": {
+        "origin": ["first_time", "returning"]
+      }
+    },
+    "vault_tx_confirm_seconds": {
+      "type": "histogram",
+      "labels": {
+        "source": ["dapp", "wallet", "sponsored"]
+      }
+    },
+    "vault_login_seconds": {
+      "type": "histogram",
+      "labels": {
+        "flow": ["ext_popup", "dapp_connect", "web"]
+      }
+    },
+    "vault_dependency_seconds": {
+      "type": "histogram",
+      "labels": {
+        "dependency": ["sui_rpc", "auth_provider", "vault_api"]
+      }
+    }
+  }
+}

@@ -47,9 +47,15 @@ const { mocks, logger } = vi.hoisted(() => {
       setPendingAuthWindowId: vi.fn(),
       takePendingAttempt: vi.fn(),
       sendPendingAuthError: vi.fn(),
+      recordCount: vi.fn(),
     },
   }
 })
+
+vi.mock('@evevault/shared/telemetry', () => ({
+  recordCount: mocks.recordCount,
+  recordDuration: vi.fn(),
+}))
 
 vi.mock('@evevault/shared', () => ({
   storeJwt: mocks.storeJwt,
@@ -722,6 +728,90 @@ describe('handleDappLogin', () => {
 
       expect(mocks.setPendingAuthAfterUnlock).toHaveBeenCalled()
       expect(mocks.openPopupWindow).toHaveBeenCalledWith('popup')
+    })
+  })
+
+  describe('OAuth connect', () => {
+    const REDIRECT = 'chrome-extension://extension-id/callback'
+
+    beforeEach(() => {
+      mockGetJwt.mockResolvedValue(null)
+      mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce' } }
+      mocks.getAuthRequest.mockResolvedValue({
+        authUrl: new URL('https://idp.example/auth'),
+        codeVerifier: 'verifier',
+        state: 'state-1',
+      })
+    })
+
+    async function connectWithAuthFlow(flow: Promise<string>) {
+      vi.mocked(browser.identity.launchWebAuthFlow).mockReturnValue(flow)
+      await handleDappLogin(
+        { id: 'oauth' },
+        {
+          origin: 'https://dapp.example',
+          documentId: 'doc-1',
+          tab: { id: 42, url: 'https://dapp.example/' },
+        } as Browser.runtime.MessageSender,
+        vi.fn(),
+        42,
+      )
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+          42,
+          expect.objectContaining({ id: 'oauth', type: 'auth_error' }),
+          { documentId: 'doc-1' },
+        ),
+      )
+    }
+
+    it.each([
+      [
+        'the user cancels sign-in',
+        () => Promise.reject(new Error('The user did not approve access.')),
+        'rejected',
+      ],
+      [
+        'the user cancels sign-in on Firefox',
+        () => Promise.reject(new Error('User cancelled or denied access.')),
+        'rejected',
+      ],
+      [
+        'the sign-in page fails to load',
+        () =>
+          Promise.reject(new Error('Authorization page could not be loaded.')),
+        'error',
+      ],
+      [
+        'the state does not match',
+        () => Promise.resolve(`${REDIRECT}?code=code&state=other`),
+        'error',
+      ],
+      [
+        'the response has no code',
+        () => Promise.resolve(`${REDIRECT}?state=state-1`),
+        'error',
+      ],
+    ])('records %s as %s', async (_label, flow, outcome) => {
+      await connectWithAuthFlow(flow())
+
+      expect(mocks.recordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'connect', outcome },
+      )
+    })
+
+    it('records a failed token exchange as an error', async () => {
+      mocks.exchangeCodeForToken.mockRejectedValue(new Error('exchange failed'))
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+      )
+
+      expect(mocks.recordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'connect', outcome: 'error' },
+      )
     })
   })
 })

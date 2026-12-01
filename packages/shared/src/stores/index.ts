@@ -11,5 +11,6 @@ export {
   useDeviceStore,
   waitForDeviceHydration,
 } from './deviceStore'
+export * from './telemetryStore'
 export * from './tenantStore'
 export { useTokenListStore } from './tokenListStore'

@@ -23,17 +23,24 @@ function fireResult(wrapped: StorageListener, result: Record<string, unknown>) {
   })
 }
 
-const { mockOpenPopupWindow, mockRequireDappPermission, logMethods } =
-  vi.hoisted(() => ({
-    mockOpenPopupWindow: vi.fn(),
-    mockRequireDappPermission: vi.fn(),
-    logMethods: {
-      info: vi.fn(),
-      error: vi.fn(),
-      warn: vi.fn(),
-      debug: vi.fn(),
-    },
-  }))
+const {
+  mockOpenPopupWindow,
+  mockRequireDappPermission,
+  mockRecordCount,
+  mockRecordDuration,
+  logMethods,
+} = vi.hoisted(() => ({
+  mockOpenPopupWindow: vi.fn(),
+  mockRequireDappPermission: vi.fn(),
+  mockRecordCount: vi.fn(),
+  mockRecordDuration: vi.fn(),
+  logMethods: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}))
 
 vi.mock('@/lib/background/services/popupWindow', () => ({
   openPopupWindow: (action: string) => mockOpenPopupWindow(action),
@@ -41,6 +48,11 @@ vi.mock('@/lib/background/services/popupWindow', () => ({
 
 vi.mock('@/lib/background/services/dappPermissions', () => ({
   requireDappPermission: mockRequireDappPermission,
+}))
+
+vi.mock('@evevault/shared/telemetry', () => ({
+  recordCount: mockRecordCount,
+  recordDuration: mockRecordDuration,
 }))
 
 vi.mock('@evevault/shared/utils', async (importOriginal) => {
@@ -59,6 +71,7 @@ function installBrowserMock(
     storage: {
       local: {
         set: vi.fn(async () => undefined),
+        get: vi.fn(async () => ({})),
         remove: vi.fn(async () => undefined),
       },
       onChanged: {
@@ -219,10 +232,12 @@ describe('handleApprovePopup', () => {
         signature: 'sig-bytes',
         id: 's1',
       })
-      expect(browser.storage.local.remove).toHaveBeenCalledWith([
-        'pendingAction',
-        'transactionResult',
-      ])
+      await vi.waitFor(() =>
+        expect(browser.storage.local.remove).toHaveBeenCalledWith([
+          'pendingAction',
+          'transactionResult',
+        ]),
+      )
     })
 
     it('sends sign_and_execute_transaction_success when all required fields are present', async () => {
@@ -593,7 +608,7 @@ describe('handleApprovePopup', () => {
       expect(browser.storage.onChanged.removeListener).not.toHaveBeenCalled()
     })
 
-    it('does nothing on success when sender has no tab id', async () => {
+    it('sends nothing but cleans up on success when sender has no tab id', async () => {
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
         {},
@@ -606,7 +621,12 @@ describe('handleApprovePopup', () => {
       })
 
       expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
-      expect(browser.storage.local.remove).not.toHaveBeenCalled()
+      await vi.waitFor(() =>
+        expect(browser.storage.local.remove).toHaveBeenCalledWith([
+          'pendingAction',
+          'transactionResult',
+        ]),
+      )
     })
   })
 
@@ -637,6 +657,27 @@ describe('handleApprovePopup', () => {
       ])
     })
 
+    it("keeps a newer request's pending storage when it times out", async () => {
+      vi.useFakeTimers()
+      vi.mocked(browser.storage.local.get).mockResolvedValue({
+        pendingAction: { requestId: 'newer-request' },
+      })
+
+      await handleApprovePopup(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 5 } } as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+      expect(browser.storage.local.remove).not.toHaveBeenCalled()
+    })
+
     it('clears the timeout when a storage result arrives', async () => {
       vi.useFakeTimers()
 
@@ -656,6 +697,153 @@ describe('handleApprovePopup', () => {
       expect(logMethods.warn).not.toHaveBeenCalledWith(
         'Transaction approval timed out',
         expect.anything(),
+      )
+    })
+  })
+
+  describe('approval timeout survives unrelated storage changes', () => {
+    it.each([
+      ['an unrelated key', { dappPermissions: { newValue: {} } }],
+      [
+        "another request's result",
+        {
+          transactionResult: {
+            newValue: { windowId: 1, requestId: 'other', status: 'signed' },
+          },
+        },
+      ],
+    ])('still times out after %s changes', async (_label, changes) => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 3 } },
+      )
+
+      wrapped(changes as Parameters<StorageListener>[0])
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'abandoned' },
+      )
+    })
+
+    it('keeps waiting on an unknown status for this request', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 3 } },
+      )
+
+      fireResult(wrapped, { status: 'pending' })
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+    })
+
+    it('settles a signed result even without a sender tab', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        {},
+      )
+
+      fireResult(wrapped, { status: 'signed', bytes: 'b', signature: 's' })
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(browser.storage.onChanged.removeListener).toHaveBeenCalled()
+      expect(logMethods.warn).not.toHaveBeenCalledWith(
+        'Transaction approval timed out',
+        expect.anything(),
+      )
+    })
+  })
+
+  describe('telemetry', () => {
+    const signTx = {
+      id: 'm1',
+      action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+    } as WalletActionMessage
+
+    it.each([
+      ['signed', 'approved'],
+      ['rejected', 'rejected'],
+      ['error', 'error'],
+    ])('records %s as %s', async (status, outcome) => {
+      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      fireResult(wrapped, {
+        status,
+        bytes: 'b',
+        signature: 's',
+        error: 'x',
+      })
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome },
+      )
+    })
+
+    it('records no_permission without opening a popup', async () => {
+      mockRequireDappPermission.mockResolvedValueOnce({
+        allowed: false,
+        error: 'not connected',
+      })
+      await handleApprovePopup(
+        signTx,
+        { tab: { id: 7 } } as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'no_permission' },
+      )
+    })
+
+    it('records only the approval for a landed dApp transaction', async () => {
+      const wrapped = await getWrappedListener(
+        {
+          id: 'm2',
+          action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
+        } as WalletActionMessage,
+        { tab: { id: 7 } },
+      )
+      fireResult(wrapped, {
+        status: 'signed_and_executed',
+        bytes: 'b',
+        signature: 's',
+        digest: 'd',
+        effects: 'e',
+      })
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_exec_tx', outcome: 'approved' },
+      )
+      // The popup records the submission itself.
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_tx_submit_total',
+        expect.anything(),
+      )
+      expect(mockRecordDuration).not.toHaveBeenCalled()
+    })
+
+    it('treats a rejected result like an error for the dApp reply', async () => {
+      const sendMessage = vi.fn(async () => undefined)
+      installBrowserMock(storageListeners, sendMessage)
+      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      fireResult(wrapped, { status: 'rejected', error: 'User rejected' })
+      expect(sendMessage).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          type: 'sign_transaction_error',
+          error: 'User rejected',
+        }),
       )
     })
   })

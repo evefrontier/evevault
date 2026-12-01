@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAuth } from '#/auth'
 import {
   type DropdownItem,
@@ -7,8 +7,14 @@ import {
   getIdenticon,
 } from '#/components/Dropdown'
 import Switch from '#/components/Switch'
+import { TelemetryConsentBar } from '#/components/TelemetryConsent'
 import Text from '#/components/Text'
 import { useCopyToClipboard, useDevice } from '#/hooks'
+import {
+  denyTelemetryConsent,
+  grantTelemetryConsent,
+  useTelemetryStore,
+} from '#/stores/telemetryStore'
 import type { HeaderMobileProps, IconName } from '#/types'
 import { formatAddress } from '#/utils'
 
@@ -53,6 +59,8 @@ interface DropdownItemsParams {
   address: string
   showDevActions: boolean
   onDevModeToggle?: () => void | Promise<void>
+  telemetryGranted: boolean
+  onTelemetryToggle: () => void
   devHandlers: Partial<Record<DevActionHandlerKey, () => void>>
   onTransactionsClick?: () => void
   onAddressAliasesClick?: () => void
@@ -63,18 +71,20 @@ interface DropdownItemsParams {
   logout: () => void
 }
 
-/** Display-only row showing the Dev mode toggle inside the dropdown. */
-const DevModeToggleContent = ({
-  showDevActions,
+/** Dropdown row with a label and a switch. */
+const ToggleRowContent = ({
+  label,
+  isChecked,
   onToggle,
 }: {
-  showDevActions: boolean
+  label: string
+  isChecked: boolean
   onToggle: () => void | Promise<void>
 }) => (
   <>
     {getIdenticon(0)}
-    <Text variant="label">Dev mode</Text>
-    <Switch isChecked={showDevActions} onChange={() => onToggle()} />
+    <Text variant="label">{label}</Text>
+    <Switch isChecked={isChecked} onChange={() => onToggle()} label={label} />
   </>
 )
 
@@ -83,6 +93,8 @@ const buildDropdownItems = ({
   address,
   showDevActions,
   onDevModeToggle,
+  telemetryGranted,
+  onTelemetryToggle,
   devHandlers,
   onTransactionsClick,
   onAddressAliasesClick,
@@ -101,8 +113,9 @@ const buildDropdownItems = ({
       onClick: () => {},
       preventCloseOnClick: true,
       customContent: (
-        <DevModeToggleContent
-          showDevActions={showDevActions}
+        <ToggleRowContent
+          label="Dev mode"
+          isChecked={showDevActions}
           onToggle={onDevModeToggle}
         />
       ),
@@ -130,6 +143,20 @@ const buildDropdownItems = ({
       onClick: onAddressAliasesClick,
     })
   }
+
+  // Usage statistics consent (always)
+  items.push({
+    label: 'Share usage statistics',
+    onClick: () => {},
+    preventCloseOnClick: true,
+    customContent: (
+      <ToggleRowContent
+        label="Share usage statistics"
+        isChecked={telemetryGranted}
+        onToggle={onTelemetryToggle}
+      />
+    ),
+  })
 
   // Lock Wallet and Logout (always)
   items.push(
@@ -188,6 +215,13 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
   const { copy } = useCopyToClipboard()
   const { lock } = useDevice()
   const { logout } = useAuth()
+  const telemetryGranted = useTelemetryStore(
+    (s) => s.telemetryConsent === 'granted',
+  )
+  const onTelemetryToggle = useCallback(
+    () => (telemetryGranted ? denyTelemetryConsent() : grantTelemetryConsent()),
+    [telemetryGranted],
+  )
 
   const dropdownItems: DropdownItem[] = useMemo(
     () =>
@@ -195,6 +229,8 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
         address,
         showDevActions,
         onDevModeToggle,
+        telemetryGranted,
+        onTelemetryToggle,
         devHandlers: {
           onSignSubmitTxClick,
           onRotateEphKeyClick,
@@ -214,6 +250,8 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
       onAddressAliasesClick,
       showDevActions,
       onDevModeToggle,
+      telemetryGranted,
+      onTelemetryToggle,
       onSignSubmitTxClick,
       onRotateEphKeyClick,
       onFaucetTestSuiClick,
@@ -246,6 +284,7 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
           identicon={identicon}
         />
       </div>
+      <TelemetryConsentBar />
     </header>
   )
 }

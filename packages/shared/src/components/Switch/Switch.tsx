@@ -4,6 +4,7 @@ import type { SwitchProps } from '#/types'
 const Switch: React.FC<SwitchProps> = ({
   isChecked,
   onChange,
+  label,
   disabled,
   className = '',
   style,
@@ -23,6 +24,7 @@ const Switch: React.FC<SwitchProps> = ({
       type="button"
       role="switch"
       aria-checked={isChecked}
+      aria-label={label}
       className={`${baseClasses} ${disabledClasses} ${className}`.trim()}
       style={style}
       onClick={() => onChange(!isChecked)}

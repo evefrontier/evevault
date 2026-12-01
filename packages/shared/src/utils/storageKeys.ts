@@ -4,6 +4,8 @@ export const DEVICE_STORAGE_KEY = 'evevault:device'
 export const CONTEXT_STORAGE_KEY = 'evevault:context'
 export const TOKENLIST_STORAGE_KEY = 'evevault:tokenlist'
 export const JWT_STORAGE_KEY = 'evevault:jwt'
+/** Telemetry consent. Deliberately absent from the reset lists below. */
+export const TELEMETRY_STORAGE_KEY = 'evevault:telemetry'
 
 /** Persist keys used by Zustand and auth (localStorage / chrome.storage.local). Cleared on reset. */
 export const EVEVAULT_STORAGE_KEYS = [

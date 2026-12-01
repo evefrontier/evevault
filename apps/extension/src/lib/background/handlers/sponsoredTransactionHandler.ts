@@ -11,17 +11,32 @@ import {
   WalletStandardMessageTypes,
 } from '@evevault/shared'
 import { getApiContext, getJwt, getStoredChain } from '@evevault/shared/auth'
+import {
+  getTelemetryRequestHeaders,
+  recordCount,
+  recordDuration,
+} from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
+import {
+  recordSignOutcome,
+  signOutcomeFor,
+} from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
+import {
+  APPROVAL_TIMEOUT_MS,
+  clearApprovalStateFor,
+  setPendingAction,
+} from './approvalStorage'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
 
 // Builds the wallet-core API context. `pathPrefix` accounts for the prepare
-// endpoint living under /v2 while execute sits at the gateway root.
+// endpoint living under /v2 while execute sits at the gateway root. Requests
+// carry the usage-statistics headers when consent is granted.
 function sponsoredApiContext(
   apiBaseUrl: string,
   idToken: string,
@@ -30,6 +45,15 @@ function sponsoredApiContext(
   return {
     getApiGatewayUrl: (path) => `${apiBaseUrl}${pathPrefix}/${path}`,
     getApiGatewayToken: () => idToken,
+    fetch: (input, init) => {
+      const headers = new Headers(init?.headers)
+      for (const [name, value] of Object.entries(
+        getTelemetryRequestHeaders(),
+      )) {
+        headers.set(name, value)
+      }
+      return fetch(input, { ...init, headers })
+    },
   }
 }
 
@@ -94,10 +118,22 @@ async function executeSponsoredTx({
   messageId,
 }: ExecuteSponsoredTxOptions): Promise<void> {
   try {
+    const submittedAt = Date.now()
     const { digest, executionStatus } = await executeSponsoredTransaction(
       { preparationId, userSignatureB64Bytes: zkSignature },
       sponsoredApiContext(apiBaseUrl, idToken),
     )
+    recordCount('vault_tx_submit_total', {
+      source: 'sponsored',
+      outcome: executionStatus === 'success' ? 'success' : 'onchain_failure',
+    })
+    if (executionStatus === 'success') {
+      recordDuration(
+        'vault_tx_confirm_seconds',
+        { source: 'sponsored' },
+        Date.now() - submittedAt,
+      )
+    }
     sendToTab(senderTabId, {
       type: 'sign_success',
       digest,
@@ -106,6 +142,10 @@ async function executeSponsoredTx({
     })
   } catch (err) {
     log.error('Sponsored execute failed', err)
+    recordCount('vault_tx_submit_total', {
+      source: 'sponsored',
+      outcome: 'rpc_error',
+    })
     sendToTab(senderTabId, {
       type: 'sign_sponsored_transaction_error',
       error: err instanceof Error ? err.message : 'Unknown error occurred',
@@ -124,6 +164,7 @@ async function handleSponsoredTransaction(
     const chain = await getStoredChain()
     const jwt = await getJwt()
     if (!jwt?.id_token) {
+      recordSignOutcome('sign_sponsored_tx', 'error')
       sendSponsoredError(
         senderTabId,
         message.id,
@@ -134,6 +175,7 @@ async function handleSponsoredTransaction(
 
     const permission = await requireSigningPermission(sender, chain)
     if (!permission.allowed) {
+      recordSignOutcome('sign_sponsored_tx', 'no_permission')
       sendSponsoredError(senderTabId, message.id, permission.error)
       return true
     }
@@ -179,7 +221,7 @@ async function handleSponsoredTransaction(
         : { metadata: input.metadata }),
     }
 
-    await browser.storage.local.set({ pendingAction })
+    await setPendingAction(pendingAction)
 
     let timeoutId: ReturnType<typeof setTimeout>
     let registeredListener: (changes: {
@@ -214,7 +256,10 @@ async function handleSponsoredTransaction(
         return
 
       detachSponsoredListener()
-      browser.storage.local.remove(['pendingAction', 'transactionResult'])
+      void clearApprovalStateFor(requestId)
+
+      const outcome = signOutcomeFor(result.status)
+      if (outcome) recordSignOutcome('sign_sponsored_tx', outcome)
 
       if (
         result.status === 'signed' &&
@@ -231,7 +276,10 @@ async function handleSponsoredTransaction(
           senderTabId,
           messageId: message.id,
         })
-      } else if (result.status === 'error' && senderTabId != null) {
+      } else if (
+        (result.status === 'error' || result.status === 'rejected') &&
+        senderTabId != null
+      ) {
         sendSponsoredError(
           senderTabId,
           message.id,
@@ -240,27 +288,21 @@ async function handleSponsoredTransaction(
       }
     }
 
-    registeredListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      clearTimeout(timeoutId)
-      coreListener(changes)
-    }
+    registeredListener = coreListener
 
-    timeoutId = setTimeout(
-      () => {
-        detachSponsoredListener()
-        browser.storage.local.remove(['pendingAction', 'transactionResult'])
-        log.warn('Sponsored transaction approval timed out', { senderTabId })
-      },
-      10 * 60 * 1000,
-    )
+    timeoutId = setTimeout(() => {
+      detachSponsoredListener()
+      void clearApprovalStateFor(requestId)
+      recordSignOutcome('sign_sponsored_tx', 'abandoned')
+      log.warn('Sponsored transaction approval timed out', { senderTabId })
+    }, APPROVAL_TIMEOUT_MS)
 
     browser.storage.onChanged.addListener(registeredListener)
 
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    recordSignOutcome('sign_sponsored_tx', 'error')
     sendSponsoredError(
       senderTabId,
       message.id,

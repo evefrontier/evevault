@@ -1,3 +1,4 @@
+import { recordCount, recordDuration } from '@evevault/shared/telemetry'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import { useQueryClient } from '@tanstack/react-query'
 import { parseExecResult } from './parseExecResult'
@@ -11,13 +12,44 @@ function SignAndExecuteTransaction() {
     <SignTransactionFlow
       title="Sign and Execute Transaction"
       onSign={async ({ bytes, signature, txb }, storeResult) => {
-        const execResult = await suiClient.executeTransaction({
-          transaction: txb,
-          signatures: [signature],
-          include: { effects: true },
-        })
+        const submittedAt = Date.now()
+        const execResult = await suiClient
+          .executeTransaction({
+            transaction: txb,
+            signatures: [signature],
+            include: { effects: true },
+          })
+          .catch((error: unknown) => {
+            recordCount('vault_tx_submit_total', {
+              source: 'dapp',
+              outcome: 'rpc_error',
+            })
+            throw error
+          })
 
-        const { digest, effects } = parseExecResult(execResult)
+        let parsed: ReturnType<typeof parseExecResult>
+        try {
+          parsed = parseExecResult(execResult)
+        } catch (error) {
+          recordCount('vault_tx_submit_total', {
+            source: 'dapp',
+            outcome:
+              execResult.$kind === 'FailedTransaction'
+                ? 'onchain_failure'
+                : 'rpc_error',
+          })
+          throw error
+        }
+        const { digest, effects } = parsed
+        recordCount('vault_tx_submit_total', {
+          source: 'dapp',
+          outcome: 'success',
+        })
+        recordDuration(
+          'vault_tx_confirm_seconds',
+          { source: 'dapp' },
+          Date.now() - submittedAt,
+        )
 
         const stored = await storeResult({
           status: 'signed_and_executed',
