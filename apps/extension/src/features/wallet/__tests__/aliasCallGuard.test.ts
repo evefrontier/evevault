@@ -8,10 +8,15 @@ const ALIASES_OBJECT = `0x${'b'.repeat(64)}`
 const ALIAS = `0x${'c'.repeat(64)}`
 const COIN = `0x${'d'.repeat(64)}`
 
+// Serializes as a dApp could, without Sui 3's address_alias restriction.
+const unrestricted = { restrictedMoveCalls: [] }
+
 describe('transactionContainsAddressAliasCall', () => {
   it('is true for a transaction whose only command is an alias call', async () => {
     const tx = addAddressAliasTx(OWNER, ALIASES_OBJECT, ALIAS)
-    expect(transactionContainsAddressAliasCall(await tx.toJSON())).toBe(true)
+    expect(
+      transactionContainsAddressAliasCall(await tx.toJSON(unrestricted)),
+    ).toBe(true)
   })
 
   it('is true when an alias call is bundled with unrelated commands', async () => {
@@ -22,7 +27,9 @@ describe('transactionContainsAddressAliasCall', () => {
       target: '0x2::address_alias::add',
       arguments: [tx.object(ALIASES_OBJECT), tx.pure.address(ALIAS)],
     })
-    expect(transactionContainsAddressAliasCall(await tx.toJSON())).toBe(true)
+    expect(
+      transactionContainsAddressAliasCall(await tx.toJSON(unrestricted)),
+    ).toBe(true)
   })
 
   it('is false for a plain transfer with no alias call', async () => {

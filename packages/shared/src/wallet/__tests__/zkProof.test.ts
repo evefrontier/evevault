@@ -21,7 +21,7 @@ vi.mock('#/utils/logger', () => ({
 import { makeJwt } from '#/testing'
 import { fetchZkProof } from '#/wallet/zkProof'
 
-const ID_TOKEN = makeJwt({ tenant: 'nova', sub: 'user-1' })
+const ID_TOKEN = makeJwt({ tenant: 'tiaki', sub: 'user-1' })
 const ZKP_URL = 'https://api.test.pub.evefrontier.com/auth/zklogin/zkp'
 
 const makeProofData = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -73,7 +73,7 @@ describe('fetchZkProof', () => {
     expect(fetchMock).toHaveBeenCalledWith(ZKP_URL, {
       method: 'POST',
       headers: {
-        'X-Tenant': 'nova',
+        'X-Tenant': 'tiaki',
         'Content-Type': 'application/json',
         Authorization: `Bearer ${ID_TOKEN}`,
       },

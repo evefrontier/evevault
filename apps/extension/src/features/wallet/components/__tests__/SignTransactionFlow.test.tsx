@@ -297,7 +297,7 @@ describe('SignTransactionFlow', () => {
       `0x${'a'.repeat(64)}`,
       `0x${'b'.repeat(64)}`,
       `0x${'c'.repeat(64)}`,
-    ).toJSON()
+    ).toJSON({ restrictedMoveCalls: [] })
     const withSigning = vi.fn()
     stubSigning({
       pendingTransaction: {
