@@ -21,7 +21,10 @@ export interface PendingTransaction extends VaultMessage {
   account: { address: string }
 }
 
-export interface ParsedTransactionWithDisplay extends PendingTransaction {
+export interface ParsedTransactionWithDisplay
+  extends Omit<PendingTransaction, 'transaction'> {
+  /** The reviewed transaction to sign; `null` when it can't be restored. */
+  transaction: string | null
   displayValue: string
   reviewValue?: unknown
 }

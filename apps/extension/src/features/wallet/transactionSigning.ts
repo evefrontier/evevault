@@ -46,6 +46,11 @@ export async function prepareAndSignTransaction({
 }) {
   assertCanSign(auth, isLocalnet)
 
+  const { transaction } = pendingTransaction
+  if (transaction === null) {
+    throw new Error('Transaction could not be read for signing')
+  }
+
   const senderAddress = await getSenderAddress()
   if (!senderAddress) {
     throw new Error(
@@ -56,7 +61,7 @@ export async function prepareAndSignTransaction({
   }
 
   const txb = await buildTransactionBytes(
-    Transaction.from(pendingTransaction.transaction),
+    Transaction.from(transaction),
     senderAddress,
     suiClient,
   )
