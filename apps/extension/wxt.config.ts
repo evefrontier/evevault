@@ -152,7 +152,7 @@ export default defineConfig(() => {
         // 'wasm-unsafe-eval' is required for the keeper's Argon2id (hash-wasm)
         // to instantiate its inline WebAssembly in the MV3 service worker.
         // This is the EXTENSION CSP. The web app has its own CSP in
-        // amplify.yml (customHeaders). The two are separate surfaces in
+        // apps/web/Caddyfile. The two are separate surfaces in
         // different formats but share the same allowed-host list and
         // 'wasm-unsafe-eval' grant — change both together.
         extension_pages:
