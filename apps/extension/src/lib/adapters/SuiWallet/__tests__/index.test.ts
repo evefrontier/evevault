@@ -655,6 +655,26 @@ describe('EveVaultWallet', () => {
     })
   })
 
+  it.each([
+    ['strings', ['3000010']],
+    ['bigints', [3000010n]],
+    ['a string', '3000010'],
+  ])('rejects manifest character ids given as %s', async (_, characterIds) => {
+    const wallet = new EveVaultWallet()
+    vi.mocked(window.postMessage).mockClear()
+
+    await expect(
+      wallet.features[
+        EVEFRONTIER_SPONSORED_TRANSACTION
+      ].signSponsoredTransaction({
+        txAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+        manifestId: `0x${'5'.repeat(64)}`,
+        characterIds,
+      } as unknown as SponsoredTransactionInput),
+    ).rejects.toThrow('characterIds must be an array of numbers')
+    expect(window.postMessage).not.toHaveBeenCalled()
+  })
+
   it('rejects a sponsored transaction with an unsupported action', async () => {
     const wallet = new EveVaultWallet()
     vi.mocked(window.postMessage).mockClear()

@@ -1,4 +1,10 @@
 import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
+import {
+  getTenantWorldPackageIds,
+  TenantId,
+} from '@evefrontier/wallet-core/tenant'
+import { Transaction } from '@mysten/sui/transactions'
+import { toBase64 } from '@mysten/sui/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
@@ -287,6 +293,92 @@ describe('handleSponsoredTransaction', () => {
       type: 'sign_sponsored_transaction_error',
       error: 'Could not resolve the account to verify the transaction',
       id: 'sp1',
+    })
+  })
+
+  describe('with wallet-core verifying gateway bytes', () => {
+    const SPONSOR = `0x${'b'.repeat(64)}`
+    const [WORLD_PACKAGE] = getTenantWorldPackageIds(TenantId.TIAKI)
+    const tiakiToken = `e30.${btoa(JSON.stringify({ tenant: 'tiaki' }))}.sig`
+
+    async function gatewayBytes({
+      sender = SENDER,
+      target = `${WORLD_PACKAGE}::network_node::set_power`,
+    } = {}) {
+      const tx = new Transaction()
+      tx.setSender(sender)
+      tx.setGasOwner(SPONSOR)
+      tx.setGasPrice(1000)
+      tx.setGasBudget(10_000_000)
+      tx.setGasPayment([
+        {
+          objectId: `0x${'c'.repeat(64)}`,
+          version: '1',
+          digest: '11111111111111111111111111111111',
+        },
+      ])
+      tx.moveCall({ target, arguments: [tx.pure.u64(1)] })
+      return toBase64(await tx.build())
+    }
+
+    beforeEach(async () => {
+      const actual = await vi.importActual<
+        typeof import('@evefrontier/wallet-core/sponsored-transaction')
+      >('@evefrontier/wallet-core/sponsored-transaction')
+      mocks.fetchUnsignedSponsoredTransaction.mockImplementation(
+        actual.fetchUnsignedSponsoredTransaction,
+      )
+      mocks.getJwt.mockResolvedValue({ id_token: tiakiToken })
+      mocks.getApiContext.mockReturnValue({
+        apiBaseUrl: 'https://api.test',
+        tenant: 'tiaki',
+      })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    function stubGateway(bcsDataB64Bytes: string) {
+      const fetchMock = vi.fn(async () =>
+        Response.json({ bcsDataB64Bytes, preparationId: 'prep-1' }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+    }
+
+    it('opens the popup for bytes that match the request', async () => {
+      stubGateway(await gatewayBytes())
+
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+      expect(mocks.openPopupWindow).toHaveBeenCalled()
+      expect(browser.storage.local.set).toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'another sender',
+        { sender: `0x${'d'.repeat(64)}` },
+        'The sponsored transaction sender is not the signing account',
+      ],
+      [
+        'a call outside the world packages',
+        { target: '0x2::transfer::public_transfer' },
+        'which is not a world package',
+      ],
+    ])('rejects bytes with %s before opening the popup', async (_, bytes, error) => {
+      stubGateway(await gatewayBytes(bytes))
+
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+      expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+      expect(browser.storage.local.set).not.toHaveBeenCalled()
+      expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+        type: 'sign_sponsored_transaction_error',
+        error: expect.stringContaining(error),
+        id: 'sp1',
+      })
     })
   })
 

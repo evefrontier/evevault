@@ -70,6 +70,13 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
       return { action: input.txAction, entityId: input.entityId, on: input.on }
     case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
     case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
+      // The content script drops non-number ids without replying.
+      if (
+        !Array.isArray(input.characterIds) ||
+        !input.characterIds.every((id) => typeof id === 'number')
+      ) {
+        throw new Error('characterIds must be an array of numbers')
+      }
       return {
         action: input.txAction,
         manifestId: input.manifestId,
