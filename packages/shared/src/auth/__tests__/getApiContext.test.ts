@@ -42,6 +42,11 @@ describe('getApiContext', () => {
     expect(apiBaseUrl).toBe('https://api.uat.pub.evefrontier.com')
   })
 
+  it('utopia: rejects a tier claim other than uat', async () => {
+    const token = await makeIdToken({ tenant: 'utopia', tier: 'live' })
+    expect(() => getApiContext(token)).toThrow(/invalid tier/i)
+  })
+
   it('test tenant: uses decoded.tier for .pub host segment', async () => {
     const token = await makeIdToken({
       tenant: 'tiaki',
