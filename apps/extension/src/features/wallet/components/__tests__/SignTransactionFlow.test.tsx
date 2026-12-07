@@ -11,6 +11,7 @@ const { mockUseTransactionSigning, mockUseTransactionSimulation } = vi.hoisted(
 )
 
 vi.mock('@/features/wallet/hooks', () => ({
+  UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
   useTransactionSigning: mockUseTransactionSigning,
   useTransactionSimulation: mockUseTransactionSimulation,
 }))
@@ -297,7 +298,7 @@ describe('SignTransactionFlow', () => {
       `0x${'a'.repeat(64)}`,
       `0x${'b'.repeat(64)}`,
       `0x${'c'.repeat(64)}`,
-    ).toJSON()
+    ).toJSON({ restrictedMoveCalls: [] })
     const withSigning = vi.fn()
     stubSigning({
       pendingTransaction: {
@@ -336,6 +337,39 @@ describe('SignTransactionFlow', () => {
     // Even if the click fires, signing is refused.
     fireEvent.click(screen.getByTestId('approve-btn'))
     await waitFor(() => expect(withSigning).not.toHaveBeenCalled())
+  })
+
+  it('disables Approve but keeps the payload and Reject when the transaction could not be restored', async () => {
+    const withSigning = vi.fn()
+    const handleReject = vi.fn()
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: null,
+        displayValue: '"not a transaction"',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+      withSigning,
+      handleReject,
+    })
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+
+    expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
+      'unreadable transaction',
+    )
+    expect(screen.getByTestId('approve-btn')).toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Payload' })).toBeInTheDocument()
+    expect(mockUseTransactionSimulation).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: null }),
+    )
+
+    fireEvent.click(screen.getByTestId('approve-btn'))
+    await waitFor(() => expect(withSigning).not.toHaveBeenCalled())
+
+    fireEvent.click(screen.getByTestId('reject-btn'))
+    expect(handleReject).toHaveBeenCalled()
   })
 })
 

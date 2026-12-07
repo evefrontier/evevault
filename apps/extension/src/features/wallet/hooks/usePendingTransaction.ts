@@ -5,7 +5,12 @@ import type {
 import { parseTransactionBytes } from '@evevault/shared/utils'
 import { usePendingSignAction } from './usePendingSignAction'
 
-async function parsePendingTransaction(
+/** Shown in the approval popup when the transaction can't be restored for signing. */
+export const UNREADABLE_TRANSACTION_BLOCKED =
+  'Unable to complete signing: Eve Vault could not read this transaction.'
+
+// Signs only what was reviewed: never falls back to the raw dApp value.
+export async function parsePendingTransaction(
   pendingAction: unknown,
 ): Promise<ParsedTransactionWithDisplay> {
   const pending = pendingAction as Partial<PendingTransaction>
@@ -16,7 +21,7 @@ async function parsePendingTransaction(
   const parsedTx = await parseTransactionBytes(pending.transaction)
   return {
     ...(pendingAction as PendingTransaction),
-    transaction: parsedTx.transactionForSigning ?? pending.transaction,
+    transaction: parsedTx.transactionForSigning ?? null,
     displayValue: parsedTx.displayValue,
     ...(parsedTx.reviewValue !== undefined && {
       reviewValue: parsedTx.reviewValue,

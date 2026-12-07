@@ -105,13 +105,13 @@
     "test:coverage": "vitest run --config ./vitest.config.mts --coverage"
   },
   "dependencies": {
-    "@mysten/signers": "^1.1.25",
+    "@mysten/signers": "^2.0.4",
     "@wxt-dev/browser": "0.2.5",
     "hash-wasm": "4.12.0"
   },
   "peerDependencies": {
-    "@mysten/sui": "^2.39.1",
-    "@mysten/wallet-standard": "^0.21.38",
+    "@mysten/sui": "^3.1.1",
+    "@mysten/wallet-standard": "^0.22.4",
     "@tanstack/react-query": "^5.102.8",
     "@tanstack/react-router": "^1.170.36",
     "@types/react": "^19.3.0",

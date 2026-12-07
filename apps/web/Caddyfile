@@ -12,8 +12,8 @@
 		respond "ok" 200
 	}
 
-	# Same headers as amplify.yml customHeaders; keep the CSP in sync with
-	# apps/extension/wxt.config.ts. Report-Only until the reports are clean.
+	# Keep the CSP in sync with apps/extension/wxt.config.ts. Report-Only until
+	# the reports are clean.
 	header {
 		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.sui.io https://*.evefrontier.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'"
 		X-Content-Type-Options "nosniff"

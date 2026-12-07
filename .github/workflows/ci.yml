@@ -17,7 +17,6 @@ jobs:
 
     permissions:
       contents: read
-      packages: read
       pull-requests: write
       actions: read
 
@@ -42,8 +41,6 @@ jobs:
 
       - name: Install dependencies
         timeout-minutes: 2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Prepare extension

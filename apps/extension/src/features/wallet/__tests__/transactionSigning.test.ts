@@ -87,6 +87,19 @@ describe('prepareAndSignTransaction', () => {
     )
   })
 
+  it('refuses to sign when the transaction could not be restored', async () => {
+    const sign = vi.fn()
+    const args = baseArgs({
+      pendingTransaction: { ...BASE_PENDING, transaction: null },
+      sign,
+    })
+    await expect(prepareAndSignTransaction(args)).rejects.toThrow(
+      'Transaction could not be read for signing',
+    )
+    expect(mockTransactionFrom).not.toHaveBeenCalled()
+    expect(sign).not.toHaveBeenCalled()
+  })
+
   it('throws with localnet message when sender address is null (isLocalnet)', async () => {
     const args = baseArgs({
       getSenderAddress: vi.fn(() => Promise.resolve(null)),

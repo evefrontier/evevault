@@ -79,7 +79,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      packages: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -100,7 +99,6 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           BUILD_COMMIT: ${{ github.sha }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           for tier in $TIERS; do
@@ -109,7 +107,6 @@ jobs:
               --platform "linux/${ARCH}" \
               --build-arg "TIER=${tier}" \
               --build-arg "BUILD_COMMIT=${BUILD_COMMIT}" \
-              --secret id=github_token,env=GITHUB_TOKEN \
               --tag "evevault-web:${tier}" \
               --load \
               .

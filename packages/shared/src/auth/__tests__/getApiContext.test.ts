@@ -35,51 +35,53 @@ describe('getApiContext', () => {
     expect(apiBaseUrl).toBe('https://api.live.pub.evefrontier.com')
   })
 
-  it('utopia: uses fixed uat.pub segment (ignores tier claim)', async () => {
-    const token = await makeIdToken({
-      tenant: 'utopia',
-      tier: 'should-not-affect-url',
-    })
-    const { apiBaseUrl, tenant, claims } = getApiContext(token)
+  it('utopia: defaults tier to uat when tier claim is missing', async () => {
+    const token = await makeIdToken({ tenant: 'utopia' })
+    const { apiBaseUrl, tenant } = getApiContext(token)
     expect(tenant).toBe('utopia')
-    expect(claims.tier).toBe('should-not-affect-url')
     expect(apiBaseUrl).toBe('https://api.uat.pub.evefrontier.com')
   })
 
-  it('default tenant: uses decoded.tier for .pub host segment', async () => {
+  it('utopia: rejects a tier claim other than uat', async () => {
+    const token = await makeIdToken({ tenant: 'utopia', tier: 'live' })
+    expect(() => getApiContext(token)).toThrow(/invalid tier/i)
+  })
+
+  it('test tenant: uses decoded.tier for .pub host segment', async () => {
     const token = await makeIdToken({
       tenant: 'tiaki',
-      tier: 'test',
+      tier: 'dev',
     })
+    const { apiBaseUrl, tenant } = getApiContext(token)
+    expect(tenant).toBe('tiaki')
+    expect(apiBaseUrl).toBe('https://api.dev.pub.evefrontier.com')
+  })
+
+  it('test tenant: defaults tier to test when tier claim is missing', async () => {
+    const token = await makeIdToken({ tenant: 'tiaki' })
     const { apiBaseUrl, tenant } = getApiContext(token)
     expect(tenant).toBe('tiaki')
     expect(apiBaseUrl).toBe('https://api.test.pub.evefrontier.com')
   })
 
-  it('default tenant: defaults tier to test when tenant is non-stillness/non-utopia and tier missing', async () => {
-    const token = await makeIdToken({ tenant: 'frontier' })
-    const { apiBaseUrl, tenant } = getApiContext(token)
-    expect(tenant).toBe('frontier')
-    expect(apiBaseUrl).toBe('https://api.test.pub.evefrontier.com')
+  it('rejects an unknown tenant', async () => {
+    const token = await makeIdToken({ tenant: 'frontier', tier: 'test' })
+    expect(() => getApiContext(token)).toThrow(/unknown tenant/i)
   })
 
-  it('default tenant: empty tenant string uses test.pub when tier missing', async () => {
-    const token = await makeIdToken({})
-    const { apiBaseUrl, tenant } = getApiContext(token)
-    expect(tenant).toBe('')
-    expect(apiBaseUrl).toBe('https://api.test.pub.evefrontier.com')
-  })
-
-  it('default tenant: empty tenant with tier uses tier.pub', async () => {
+  it('rejects a token without a tenant claim', async () => {
     const token = await makeIdToken({ tier: 'dev' })
-    const { apiBaseUrl, tenant } = getApiContext(token)
-    expect(tenant).toBe('')
-    expect(apiBaseUrl).toBe('https://api.dev.pub.evefrontier.com')
+    expect(() => getApiContext(token)).toThrow(/unknown tenant/i)
+  })
+
+  it('rejects a tier the tenant may not use', async () => {
+    const token = await makeIdToken({ tenant: 'stillness', tier: 'dev' })
+    expect(() => getApiContext(token)).toThrow(/invalid tier/i)
   })
 
   it('rejects a tier claim that injects a hostname', async () => {
     const token = await makeIdToken({
-      tenant: 'frontier',
+      tenant: 'tiaki',
       tier: 'evil.com/x',
     })
     expect(() => getApiContext(token)).toThrow(/invalid tier/i)
@@ -87,7 +89,7 @@ describe('getApiContext', () => {
 
   it('rejects a tier claim containing an "@" to smuggle a redirect target', async () => {
     const token = await makeIdToken({
-      tenant: 'frontier',
+      tenant: 'tiaki',
       tier: 'test@evil.com',
     })
     expect(() => getApiContext(token)).toThrow(/invalid tier/i)
@@ -95,7 +97,7 @@ describe('getApiContext', () => {
 
   it('rejects a tier claim with path traversal or scheme characters', async () => {
     const token = await makeIdToken({
-      tenant: 'frontier',
+      tenant: 'tiaki',
       tier: '../attacker',
     })
     expect(() => getApiContext(token)).toThrow(/invalid tier/i)

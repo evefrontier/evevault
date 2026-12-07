@@ -11,7 +11,7 @@ const b64url = (obj: unknown) =>
 const makeJwt = (payload: Record<string, unknown>) =>
   `${b64url({ alg: 'none' })}.${b64url(payload)}.`
 
-const JWT = makeJwt({ tenant: 'nova', sub: 'user-1' })
+const JWT = makeJwt({ tenant: 'tiaki', sub: 'user-1' })
 const ZKLOGIN_URL = 'https://api.test.pub.evefrontier.com/auth/zklogin'
 
 const okResponse = (data: unknown) =>
@@ -51,7 +51,7 @@ describe('getZkLoginAddress', () => {
     expect(fetchMock).toHaveBeenCalledWith(ZKLOGIN_URL, {
       method: 'GET',
       headers: {
-        'X-Tenant': 'nova',
+        'X-Tenant': 'tiaki',
         'Content-Type': 'application/json',
         Authorization: `Bearer ${JWT}`,
       },
@@ -104,8 +104,8 @@ describe('getZkLoginAddress', () => {
       okResponse({ address: '0x1', salt: '1', publicKey: 'pk' }),
     )
 
-    await getZkLoginAddress({ jwt: makeJwt({ tenant: 'nova', sub: 'a' }) })
-    await getZkLoginAddress({ jwt: makeJwt({ tenant: 'nova', sub: 'b' }) })
+    await getZkLoginAddress({ jwt: makeJwt({ tenant: 'tiaki', sub: 'a' }) })
+    await getZkLoginAddress({ jwt: makeJwt({ tenant: 'tiaki', sub: 'b' }) })
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })

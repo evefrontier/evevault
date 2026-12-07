@@ -1,17 +1,14 @@
 # syntax=docker/dockerfile:1
 # Static build of the EVE Vault web app served by Caddy on a patched BCI Micro root.
 # Build context is the repository root:
-#   docker build -f apps/web/Dockerfile --build-arg TIER=live \
-#     --secret id=github_token,env=GITHUB_TOKEN .
+#   docker build -f apps/web/Dockerfile --build-arg TIER=live .
 
 # The bundle is architecture-independent: build it once on the build platform.
 FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS build
 RUN npm install -g bun@1.4.4
 WORKDIR /src
 COPY . .
-# @evefrontier packages come from GitHub Packages (bunfig.toml reads $GITHUB_TOKEN).
-RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
-    bun install --frozen-lockfile --ignore-scripts \
+RUN bun install --frozen-lockfile --ignore-scripts \
       --filter './' --filter './apps/web' --filter './packages/shared'
 # There is no .git in the context; the app reports this as its build commit.
 ARG BUILD_COMMIT=unknown

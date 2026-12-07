@@ -7,6 +7,7 @@ import { useRequireAlias } from '@evevault/shared'
 import Json from '@evevault/shared/components/Json'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
+  UNREADABLE_TRANSACTION_BLOCKED,
   useTransactionSigning,
   useTransactionSimulation,
 } from '@/features/wallet/hooks'
@@ -55,16 +56,20 @@ export function SignTransactionFlow({
 
   const { ensureAlias, aliasSetupModal } = useRequireAlias()
 
-  // Block Approve (with a warning) when the request carries an alias call.
-  const aliasBlockReason =
-    typeof pendingTransaction?.transaction === 'string' &&
-    transactionContainsAddressAliasCall(pendingTransaction.transaction)
-      ? ADDRESS_ALIAS_SIGNING_BLOCKED
-      : null
+  // Block Approve (with a warning) when the transaction can't be restored for
+  // signing or carries an alias call.
+  const transaction = pendingTransaction?.transaction
+  const approveBlockedReason =
+    transaction === null
+      ? UNREADABLE_TRANSACTION_BLOCKED
+      : typeof transaction === 'string' &&
+          transactionContainsAddressAliasCall(transaction)
+        ? ADDRESS_ALIAS_SIGNING_BLOCKED
+        : null
 
   const handleApprove = async () => {
-    // Never sign an alias call.
-    if (aliasBlockReason) return
+    // Never sign an unreadable transaction or an alias call.
+    if (approveBlockedReason) return
     if (!(await ensureAlias())) return
     await withSigning((result) => onSign(result, storeResult))
   }
@@ -124,7 +129,7 @@ export function SignTransactionFlow({
         hasPending={!!pendingTransaction}
         loading={loading}
         error={error}
-        approveBlockedReason={aliasBlockReason}
+        approveBlockedReason={approveBlockedReason}
         loadingMessage="Loading transaction..."
         chain={pendingTransaction?.chain}
         dapp={pendingTransaction?.dapp}
@@ -144,7 +149,7 @@ export function SignTransactionFlow({
             <ApprovalTabs
               tabs={tabs}
               initialId={
-                aliasBlockReason && riskFindings.length > 0
+                approveBlockedReason && riskFindings.length > 0
                   ? 'warnings'
                   : undefined
               }

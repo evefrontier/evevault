@@ -19,6 +19,5 @@ Workflow: [`.github/workflows/image-web.yml`](../.github/workflows/image-web.yml
 Local build:
 
 ```sh
-GITHUB_TOKEN=... docker build -f apps/web/Dockerfile --build-arg TIER=live \
-  --secret id=github_token,env=GITHUB_TOKEN -t evevault-web:live .
+docker build -f apps/web/Dockerfile --build-arg TIER=live -t evevault-web:live .
 ```

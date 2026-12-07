@@ -105,7 +105,9 @@ export function getDefaultTokensForChain(
 
 /** True when the chain's default tokens include an EVE coin type. */
 export function chainPinsEve(chain: string): boolean {
-  return getDefaultTokensForChain(chain).some(isEveCoinType)
+  return getDefaultTokensForChain(chain).some((coinType) =>
+    isEveCoinType(coinType),
+  )
 }
 
 /** True for EVE coin types on chains whose default tokens include EVE. */
