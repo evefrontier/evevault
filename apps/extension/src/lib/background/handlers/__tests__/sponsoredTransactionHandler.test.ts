@@ -18,6 +18,8 @@ const { mocks, logMethods } = vi.hoisted(() => ({
     executeSponsoredTransaction: vi.fn(),
     fetchUnsignedSponsoredTransaction: vi.fn(),
     getJwt: vi.fn(),
+    getApiContext: vi.fn(),
+    getUserForNetwork: vi.fn(),
     requireSigningPermission: vi.fn(),
     openPopupWindow: vi.fn(),
     sendToTab: vi.fn(),
@@ -45,9 +47,10 @@ vi.mock(
 )
 
 vi.mock('@evevault/shared/auth', () => ({
-  getApiContext: () => ({ apiBaseUrl: 'https://api.test', tenant: 'live' }),
+  getApiContext: mocks.getApiContext,
   getJwt: mocks.getJwt,
   getStoredChain: async () => 'sui:testnet',
+  getUserForNetwork: mocks.getUserForNetwork,
 }))
 
 vi.mock('@evevault/shared/telemetry', () => ({
@@ -74,6 +77,8 @@ vi.mock('../signingPermissions', () => ({
 }))
 
 const metadata = { name: 'Name', description: '', url: '' }
+const MANIFEST_ID = `0x${'5'.repeat(64)}`
+const SENDER = `0x${'a'.repeat(64)}`
 
 describe('toSponsoredInput', () => {
   it('keeps only metadata for update-metadata', () => {
@@ -107,9 +112,37 @@ describe('toSponsoredInput', () => {
   })
 
   it.each([
+    SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+    SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS,
+  ])('keeps only the manifest and character ids for %s', (action) => {
+    expect(
+      toSponsoredInput({
+        action,
+        entityId: '1',
+        manifestId: MANIFEST_ID,
+        characterIds: [10, 11],
+      }),
+    ).toEqual({
+      txAction: action,
+      manifestId: MANIFEST_ID,
+      characterIds: [10, 11],
+    })
+  })
+
+  it.each([
     { action: 'online', entityId: '1', metadata },
     { action: SponsoredTransactionActions.UPDATE_METADATA, entityId: '1' },
+    { action: SponsoredTransactionActions.UPDATE_METADATA, metadata },
     { action: SponsoredTransactionActions.SET_POWER_GRID, entityId: '1' },
+    { action: SponsoredTransactionActions.SET_POWER_GRID, on: true },
+    {
+      action: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+      manifestId: MANIFEST_ID,
+    },
+    {
+      action: SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS,
+      characterIds: [10],
+    },
   ])('rejects $action without its fields', (message) => {
     expect(() => toSponsoredInput(message)).toThrow(
       `Invalid sponsored transaction request: ${message.action}`,
@@ -144,6 +177,13 @@ describe('handleSponsoredTransaction', () => {
     storageListeners = []
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(REQUEST_ID)
     mocks.getJwt.mockResolvedValue({ id_token: 'id-token' })
+    mocks.getApiContext.mockReturnValue({
+      apiBaseUrl: 'https://api.test',
+      tenant: 'stillness',
+    })
+    mocks.getUserForNetwork.mockResolvedValue({
+      profile: { sui_address: SENDER },
+    })
     mocks.requireSigningPermission.mockResolvedValue({
       allowed: true,
       context: { origin: 'https://dapp.example' },
@@ -208,6 +248,78 @@ describe('handleSponsoredTransaction', () => {
     expect(headers.get('Authorization')).toBe('Bearer t')
     expect(headers.get('X-EveVault-Version')).toBe(version)
     vi.unstubAllGlobals()
+  })
+
+  it('skips byte verification when the tenant has no known world packages', async () => {
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
+    expect(context).not.toHaveProperty('expectedSender')
+    expect(mocks.getUserForNetwork).not.toHaveBeenCalled()
+  })
+
+  it('verifies the prepared bytes against the account when the tenant has world packages', async () => {
+    mocks.getApiContext.mockReturnValue({
+      apiBaseUrl: 'https://api.test',
+      tenant: 'tiaki',
+    })
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.getUserForNetwork).toHaveBeenCalledWith('sui:testnet')
+    const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
+    expect(context.expectedSender).toBe(SENDER)
+    expect(context.getApiGatewayUrl('v2/x')).toBe('https://api.test/v2/x')
+  })
+
+  it('refuses when verification applies but the account cannot be resolved', async () => {
+    mocks.getApiContext.mockReturnValue({
+      apiBaseUrl: 'https://api.test',
+      tenant: 'tiaki',
+    })
+    mocks.getUserForNetwork.mockResolvedValue(null)
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.fetchUnsignedSponsoredTransaction).not.toHaveBeenCalled()
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      type: 'sign_sponsored_transaction_error',
+      error: 'Could not resolve the account to verify the transaction',
+      id: 'sp1',
+    })
+  })
+
+  it('stores manifest details for the approval popup', async () => {
+    await handleSponsoredTransaction(
+      {
+        id: 'sp1',
+        message: {
+          action: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+          manifestId: MANIFEST_ID,
+          characterIds: [10, 11],
+        },
+      } as EveFrontierSponsoredTransactionMessage,
+      fromTab,
+      vi.fn(),
+    )
+
+    expect(mocks.fetchUnsignedSponsoredTransaction).toHaveBeenCalledWith(
+      {
+        txAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+        manifestId: MANIFEST_ID,
+        characterIds: [10, 11],
+      },
+      expect.any(Object),
+    )
+    const [{ pendingAction }] = vi.mocked(browser.storage.local.set).mock
+      .calls[0] as [{ pendingAction: Record<string, unknown> }]
+    expect(pendingAction).toMatchObject({
+      sponsoredAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
+      manifestId: MANIFEST_ID,
+      characterIds: [10, 11],
+    })
+    expect(pendingAction).not.toHaveProperty('entityId')
   })
 
   it('records an error when there is no session', async () => {

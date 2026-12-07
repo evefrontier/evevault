@@ -1,3 +1,4 @@
+import { parseTransactionBytes } from '@evevault/shared/utils'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ADDRESS_ALIAS_SIGNING_BLOCKED } from '../../aliasCallGuard'
@@ -29,6 +30,7 @@ vi.mock('../../aliasCallGuard', async (importOriginal) => {
 })
 
 vi.mock('@/features/wallet/hooks', () => ({
+  UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
   usePendingSignAction: mockUsePendingSignAction,
   useTransactionSimulation: mockUseTransactionSimulation,
 }))
@@ -136,7 +138,8 @@ function stubPending(
   overrides: Record<string, unknown> = {},
 ) {
   mockUsePendingSignAction.mockReturnValue({
-    pending,
+    // Decodable unless a test says otherwise.
+    pending: pending && { readable: true, ...pending },
     loading: false,
     setLoading: vi.fn(),
     error: null,
@@ -193,6 +196,24 @@ describe('SignSponsoredTransaction', () => {
     expect(screen.getByText('set-power-grid')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
     expect(screen.getByText('Off')).toBeInTheDocument()
+  })
+
+  it('shows manifest details when loaded', async () => {
+    stubPending({
+      windowId: 1,
+      requestId: 'req-manifest',
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-manifest',
+      sponsoredAction: 'manifest-add-characters',
+      manifestId: '0x5a6b',
+      characterIds: [3000010, 3000011],
+      chain: 'sui:testnet',
+    })
+    await renderSignSponsored()
+    expect(screen.getByText('manifest-add-characters')).toBeInTheDocument()
+    expect(screen.getByText('0x5a6b')).toBeInTheDocument()
+    expect(screen.getByText('3000010, 3000011')).toBeInTheDocument()
+    expect(screen.queryByText('Entity')).not.toBeInTheDocument()
   })
 
   it('shows metadata fields when present', async () => {
@@ -339,7 +360,24 @@ describe('SignSponsoredTransaction', () => {
     })
     await renderSignSponsored()
     expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
-      ADDRESS_ALIAS_SIGNING_BLOCKED,
+      'unreadable transaction',
+    )
+    expect(screen.getByTestId('approve-btn')).toBeDisabled()
+    expect(mockContainsAlias).not.toHaveBeenCalled()
+  })
+
+  it('blocks as unreadable when the bytes do not decode into a transaction', async () => {
+    stubPending({
+      windowId: 1,
+      requestId: 'req-unreadable',
+      sponsoredTxB64: btoa('not a transaction'),
+      preparationId: 'prep-unreadable',
+      chain: 'sui:testnet',
+      readable: false,
+    })
+    await renderSignSponsored()
+    expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
+      'unreadable transaction',
     )
     expect(screen.getByTestId('approve-btn')).toBeDisabled()
     expect(mockContainsAlias).not.toHaveBeenCalled()
@@ -490,6 +528,30 @@ describe('getSponsoredApproveError', () => {
 })
 
 describe('parsePendingSponsoredAction', () => {
+  it('marks the payload readable when the bytes decode', async () => {
+    vi.mocked(parseTransactionBytes).mockResolvedValueOnce({
+      displayValue: '{}',
+      reviewValue: { commands: [] },
+      transactionForSigning: 'bytes',
+    })
+    const parsed = await parsePendingSponsoredAction({
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-1',
+    })
+    expect(parsed.readable).toBe(true)
+  })
+
+  it('marks the payload unreadable when the bytes do not decode', async () => {
+    vi.mocked(parseTransactionBytes).mockResolvedValueOnce({
+      displayValue: 'bytes',
+    })
+    const parsed = await parsePendingSponsoredAction({
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-1',
+    })
+    expect(parsed.readable).toBe(false)
+  })
+
   it('throws when sponsoredTxB64 is missing', async () => {
     await expect(
       parsePendingSponsoredAction({ preparationId: 'prep-1' }),

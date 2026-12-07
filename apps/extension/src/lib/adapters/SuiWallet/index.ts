@@ -68,6 +68,13 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
       }
     case SponsoredTransactionActions.SET_POWER_GRID:
       return { action: input.txAction, entityId: input.entityId, on: input.on }
+    case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
+    case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
+      return {
+        action: input.txAction,
+        manifestId: input.manifestId,
+        characterIds: [...input.characterIds],
+      }
     default:
       throw new Error(
         `Unsupported sponsored transaction action: ${(input as { txAction: unknown }).txAction}`,

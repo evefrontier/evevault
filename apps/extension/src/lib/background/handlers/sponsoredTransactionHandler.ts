@@ -6,17 +6,27 @@ import {
   type SponsoredTransactionInput,
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
+  getTenantWorldPackageIds,
+  type TenantId,
+} from '@evefrontier/wallet-core/tenant'
+import {
   type PendingSponsoredTransaction,
   WalletActions,
   WalletStandardMessageTypes,
 } from '@evevault/shared'
-import { getApiContext, getJwt, getStoredChain } from '@evevault/shared/auth'
+import {
+  getApiContext,
+  getJwt,
+  getStoredChain,
+  getUserForNetwork,
+} from '@evevault/shared/auth'
 import {
   getTelemetryRequestHeaders,
   recordCount,
   recordDuration,
 } from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
+import type { SuiChain } from '@mysten/wallet-standard'
 import { type Browser, browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
@@ -34,17 +44,18 @@ import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
 
-// Builds the wallet-core API context. `pathPrefix` accounts for the prepare
-// endpoint living under /v2 while execute sits at the gateway root. Requests
-// carry the usage-statistics headers when consent is granted.
+// Builds the wallet-core API context. With `expectedSender` set, wallet-core
+// rejects prepared bytes that don't do what was requested. Requests carry the
+// usage-statistics headers when consent is granted.
 function sponsoredApiContext(
   apiBaseUrl: string,
   idToken: string,
-  pathPrefix = '',
+  expectedSender?: string,
 ): SponsoredTransactionApiContext {
   return {
-    getApiGatewayUrl: (path) => `${apiBaseUrl}${pathPrefix}/${path}`,
+    getApiGatewayUrl: (path) => `${apiBaseUrl}/${path}`,
     getApiGatewayToken: () => idToken,
+    ...(expectedSender !== undefined && { expectedSender }),
     fetch: (input, init) => {
       const headers = new Headers(init?.headers)
       for (const [name, value] of Object.entries(
@@ -58,23 +69,76 @@ function sponsoredApiContext(
 }
 
 // Builds the wallet-core input with only the fields the action uses. Throws
-// when the action is unknown or its field is missing.
+// when the action is unknown or a field it needs is missing.
 function toSponsoredInput({
   action,
   entityId,
   metadata,
   on,
+  manifestId,
+  characterIds,
 }: EveFrontierSponsoredTransactionMessage['message']): SponsoredTransactionInput {
-  if (action === SponsoredTransactionActions.UPDATE_METADATA && metadata) {
+  if (
+    action === SponsoredTransactionActions.UPDATE_METADATA &&
+    entityId !== undefined &&
+    metadata
+  ) {
     return { txAction: action, entityId, metadata }
   }
   if (
     action === SponsoredTransactionActions.SET_POWER_GRID &&
+    entityId !== undefined &&
     on !== undefined
   ) {
     return { txAction: action, entityId, on }
   }
+  if (
+    (action === SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS ||
+      action === SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS) &&
+    manifestId !== undefined &&
+    characterIds !== undefined
+  ) {
+    return { txAction: action, manifestId, characterIds }
+  }
   throw new Error(`Invalid sponsored transaction request: ${action}`)
+}
+
+// The request fields shown in the approval popup.
+function pendingDetails(
+  input: SponsoredTransactionInput,
+): Pick<
+  PendingSponsoredTransaction,
+  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds'
+> {
+  switch (input.txAction) {
+    case SponsoredTransactionActions.UPDATE_METADATA:
+      return { entityId: input.entityId, metadata: input.metadata }
+    case SponsoredTransactionActions.SET_POWER_GRID:
+      return { entityId: input.entityId, on: input.on }
+    case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
+    case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
+      return {
+        manifestId: input.manifestId,
+        characterIds: [...input.characterIds],
+      }
+  }
+}
+
+// The account the prepared bytes must be sent from, when wallet-core knows the
+// tenant's world packages and can verify them; undefined otherwise. Throws
+// when verification applies but the account can't be resolved.
+async function resolveExpectedSender(
+  chain: SuiChain,
+  tenant: string,
+): Promise<string | undefined> {
+  if (getTenantWorldPackageIds(tenant as TenantId).length === 0) {
+    return undefined
+  }
+  const address = (await getUserForNetwork(chain))?.profile.sui_address
+  if (typeof address !== 'string' || !address) {
+    throw new Error('Could not resolve the account to verify the transaction')
+  }
+  return address
 }
 
 // Options for executeSponsoredTx — bundles the API context and the signed result
@@ -187,10 +251,11 @@ async function handleSponsoredTransaction(
     })
 
     const { apiBaseUrl, tenant } = getApiContext(jwt.id_token)
+    const expectedSender = await resolveExpectedSender(chain, tenant)
 
     const sponsoredTxReturn = await fetchUnsignedSponsoredTransaction(
       input,
-      sponsoredApiContext(apiBaseUrl, jwt.id_token, ''),
+      sponsoredApiContext(apiBaseUrl, jwt.id_token, expectedSender),
     )
 
     const actionType =
@@ -215,10 +280,7 @@ async function handleSponsoredTransaction(
       chain,
       dapp: permission.context,
       sponsoredAction: input.txAction,
-      entityId: input.entityId,
-      ...(input.txAction === SponsoredTransactionActions.SET_POWER_GRID
-        ? { on: input.on }
-        : { metadata: input.metadata }),
+      ...pendingDetails(input),
     }
 
     await setPendingAction(pendingAction)

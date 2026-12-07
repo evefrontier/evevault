@@ -62,6 +62,8 @@ export interface PendingSponsoredTransaction {
   entityId?: string
   metadata?: PendingSponsoredTransactionMetadata
   on?: boolean
+  manifestId?: string
+  characterIds?: number[]
 }
 
 export type PendingAction =
