@@ -14,6 +14,7 @@ import {
 } from '@evevault/shared/utils'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
+  UNREADABLE_TRANSACTION_BLOCKED,
   usePendingSignAction,
   useTransactionSimulation,
 } from '@/features/wallet/hooks'
@@ -36,6 +37,8 @@ const log = createLogger()
 type ParsedSponsoredTransaction = PendingSponsoredTransaction & {
   displayValue?: string
   reviewValue?: unknown
+  /** False when the bytes can't be decoded into a transaction. */
+  readable: boolean
 }
 
 export async function parsePendingSponsoredAction(
@@ -49,6 +52,7 @@ export async function parsePendingSponsoredAction(
   const parsed = await parseTransactionBytes(action.sponsoredTxB64)
   return {
     ...(pendingAction as PendingSponsoredTransaction),
+    readable: parsed.transactionForSigning !== undefined,
     displayValue: parsed.displayValue,
     ...(parsed.reviewValue !== undefined && {
       reviewValue: parsed.reviewValue,
@@ -69,18 +73,25 @@ export function getSponsoredApproveError(
 }
 
 // Decodes the backend payload once. `null` bytes means undecodable base64.
-// Approve is blocked (with a warning) when the payload carries an alias call or
-// can't be decoded.
-function decodeSponsoredPayload(sponsoredTxB64: unknown): {
+// Approve is blocked (with a warning) when the payload can't be decoded or
+// carries an alias call.
+function decodeSponsoredPayload(pending: ParsedSponsoredTransaction | null): {
   bytes: Uint8Array | null
   blockReason: string | null
 } {
-  if (typeof sponsoredTxB64 !== 'string') {
+  if (typeof pending?.sponsoredTxB64 !== 'string') {
     return { bytes: null, blockReason: null }
   }
-  const bytes = b64ToBytesOrNull(sponsoredTxB64)
-  const blocked = bytes === null || transactionContainsAddressAliasCall(bytes)
-  return { bytes, blockReason: blocked ? ADDRESS_ALIAS_SIGNING_BLOCKED : null }
+  const bytes = b64ToBytesOrNull(pending.sponsoredTxB64)
+  if (bytes === null || !pending.readable) {
+    return { bytes, blockReason: UNREADABLE_TRANSACTION_BLOCKED }
+  }
+  return {
+    bytes,
+    blockReason: transactionContainsAddressAliasCall(bytes)
+      ? ADDRESS_ALIAS_SIGNING_BLOCKED
+      : null,
+  }
 }
 
 // Shown for an empty metadata field.
@@ -120,6 +131,11 @@ function SponsoredRequestDetails({
       <div className="mt-2 flex flex-col gap-2">
         <SponsoredDetail label="Action" value={pending?.sponsoredAction} />
         <SponsoredDetail label="Entity" value={pending?.entityId} />
+        <SponsoredDetail label="Manifest" value={pending?.manifestId} />
+        <SponsoredDetail
+          label="Characters"
+          value={pending?.characterIds?.join(', ')}
+        />
         <SponsoredDetail
           label="Power"
           value={
@@ -228,13 +244,14 @@ function SignSponsoredTransaction() {
     getWindowId: (pending) => pending.windowId,
   })
 
-  const { bytes: sponsoredBytes, blockReason: aliasBlockReason } =
-    decodeSponsoredPayload(pending?.sponsoredTxB64)
+  const { bytes: sponsoredBytes, blockReason: approveBlockedReason } =
+    decodeSponsoredPayload(pending)
 
   const handleApprove = async () => {
-    // Never sign an alias call, even if the disabled button is bypassed.
-    // sponsoredBytes is only null when aliasBlockReason is set.
-    if (!pending || aliasBlockReason || !sponsoredBytes) return
+    // Never sign unreadable bytes or an alias call, even if the disabled
+    // button is bypassed. sponsoredBytes is only null when approveBlockedReason
+    // is set.
+    if (!pending || approveBlockedReason || !sponsoredBytes) return
     const validationError = getSponsoredApproveError(isLocalnet, auth)
     if (validationError) {
       setError(validationError)
@@ -320,7 +337,7 @@ function SignSponsoredTransaction() {
             ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
             : undefined
         }
-        approveBlockedReason={aliasBlockReason}
+        approveBlockedReason={approveBlockedReason}
         onApprove={handleApprove}
         onReject={handleReject}
       >
@@ -331,7 +348,7 @@ function SignSponsoredTransaction() {
             <ApprovalTabs
               tabs={tabs}
               initialId={
-                aliasBlockReason && riskFindings.length > 0
+                approveBlockedReason && riskFindings.length > 0
                   ? 'warnings'
                   : undefined
               }

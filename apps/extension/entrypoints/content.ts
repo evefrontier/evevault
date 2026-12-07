@@ -10,7 +10,6 @@ const PUBLIC_WALLET_ACTIONS = new Set<string>([
   WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
   WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
 ])
-const SPONSORED_MESSAGE_STRING_FIELDS = ['action', 'entityId'] as const
 
 type PageMessageValidator = (data: Record<string, unknown>) => boolean
 
@@ -43,19 +42,23 @@ function hasNonNullAccount(data: Record<string, unknown>): boolean {
   return isRecord(data.account)
 }
 
-function hasStringFields(
-  data: Record<string, unknown>,
-  fields: readonly string[],
-): boolean {
-  return fields.every((field) => typeof data[field] === 'string')
-}
-
 function hasOptionalObjectMetadata(data: Record<string, unknown>): boolean {
   return data.metadata === undefined || isRecord(data.metadata)
 }
 
 function hasOptionalBooleanOn(data: Record<string, unknown>): boolean {
   return data.on === undefined || typeof data.on === 'boolean'
+}
+
+// Entity actions name an entityId; manifest actions name a manifestId and
+// character ids.
+function hasSponsoredTarget(data: Record<string, unknown>): boolean {
+  if (typeof data.entityId === 'string') return data.manifestId === undefined
+  return (
+    typeof data.manifestId === 'string' &&
+    Array.isArray(data.characterIds) &&
+    data.characterIds.every((id) => typeof id === 'number')
+  )
 }
 
 function isEveVaultRequest(data: unknown): data is Record<string, unknown> {
@@ -108,7 +111,8 @@ function isSponsoredTransactionRequest(data: Record<string, unknown>): boolean {
 
   return (
     isValidRequestId(data.id) &&
-    hasStringFields(message, SPONSORED_MESSAGE_STRING_FIELDS) &&
+    typeof message.action === 'string' &&
+    hasSponsoredTarget(message) &&
     hasOptionalObjectMetadata(message) &&
     hasOptionalBooleanOn(message)
   )

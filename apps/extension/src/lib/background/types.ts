@@ -25,9 +25,11 @@ export type BackgroundMessage = {
 export type EveFrontierSponsoredTransactionMessage = BackgroundMessage & {
   message: {
     action: string
-    entityId: string
+    entityId?: string
     metadata?: SponsoredTransactionMetadata
     on?: boolean
+    manifestId?: string
+    characterIds?: number[]
   }
 }
 

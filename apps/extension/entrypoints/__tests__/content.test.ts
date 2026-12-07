@@ -101,6 +101,79 @@ describe('content bridge message validation', () => {
     ).toBe(true)
   })
 
+  it('allows manifest sponsored requests with a manifest id and numeric character ids', () => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: {
+          action: 'manifest-add-characters',
+          manifestId: '0x5a6b',
+          characterIds: [10, 11],
+        },
+      }),
+    ).toBe(true)
+  })
+
+  it('rejects sponsored requests without a valid target', () => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: { action: 'manifest-add-characters', manifestId: '0x5a6b' },
+      }),
+    ).toBe(false)
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: {
+          action: 'manifest-add-characters',
+          manifestId: '0x5a6b',
+          characterIds: ['10'],
+        },
+      }),
+    ).toBe(false)
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: { action: 'manifest-add-characters', characterIds: [10] },
+      }),
+    ).toBe(false)
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: {
+          action: 'set-power-grid',
+          entityId: '1',
+          manifestId: '0x5a6b',
+          on: true,
+        },
+      }),
+    ).toBe(false)
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message: { entityId: '1', on: true },
+      }),
+    ).toBe(false)
+  })
+
   it('rejects vault and malformed wallet messages from the page', () => {
     expect(
       content.isAllowedPageMessage({
