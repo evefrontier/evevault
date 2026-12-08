@@ -1,4 +1,5 @@
 import { buildTransactionBytes } from '@evefrontier/wallet-core/crypto'
+import { getCurrentTenantId } from '@evevault/shared/stores'
 import { createSuiGraphQLClient } from '@evevault/shared/sui'
 import { createLogger } from '@evevault/shared/utils'
 import {
@@ -65,10 +66,16 @@ export function useTransactionSimulation({
   const [state, setState] = useState<SimulationState | null>(null)
   const runIdRef = useRef(0)
 
-  // One resolver per network, holding the metadata cache across simulation runs.
+  const tenantId = getCurrentTenantId()
+
+  // One resolver per network and tenant, holding the metadata cache across
+  // simulation runs. The tenant decides which EVE coin type counts as known.
   const coinMetadataResolver = useMemo(
-    () => createGraphQLCoinMetadataResolver(createSuiGraphQLClient(chain)),
-    [chain],
+    () =>
+      createGraphQLCoinMetadataResolver(createSuiGraphQLClient(chain), {
+        tenantId,
+      }),
+    [chain, tenantId],
   )
 
   useEffect(() => {
@@ -91,6 +98,7 @@ export function useTransactionSimulation({
           transactionBytes: bytes,
           sender,
           suiClient,
+          tenantId,
           // Inject evevault's cached GraphQL metadata source; wallet-core falls
           // back to 9 decimals + coin-type-derived symbol when this returns null.
           resolveCoinMetadata: (coinType) =>

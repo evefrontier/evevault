@@ -36,6 +36,12 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   )
 }
 
+// 0xpackage::module::Name → 0x1234…cdef::module::Name
+function formatCoinType(coinType: string): string {
+  const [pkg, ...rest] = coinType.split('::')
+  return [formatAddress(pkg, 6, 4), ...rest].join('::')
+}
+
 function BalanceChangeRow({ change }: { change: SimulatedBalanceChange }) {
   const sign = change.isDebit ? '−' : '+'
   return (
@@ -46,6 +52,12 @@ function BalanceChangeRow({ change }: { change: SimulatedBalanceChange }) {
     >
       {sign}
       {formatDisplayAmount(change.amount, 9)} {change.symbol}
+      {/* A symbol is not an identity: flag unpinned coins and show their type. */}
+      {change.known ? null : (
+        <span className="ml-1 text-(--error)" title={change.coinType}>
+          (unverified coin {formatCoinType(change.coinType)})
+        </span>
+      )}
     </Text>
   )
 }

@@ -31,6 +31,10 @@ vi.mock('@mysten/sui/transactions', () => ({
   Transaction: { from: vi.fn((payload: string) => ({ payload })) },
 }))
 
+vi.mock('@evevault/shared/stores', () => ({
+  getCurrentTenantId: () => 'stillness',
+}))
+
 vi.mock('@evevault/shared/sui', () => ({
   createSuiGraphQLClient: mockCreateSuiGraphQLClient,
 }))
@@ -106,6 +110,25 @@ describe('useTransactionSimulation', () => {
         status: 'ready',
         simulation: SUCCESS_SIMULATION,
       }),
+    )
+  })
+
+  it('passes the current tenant to the simulation and the coin metadata resolver', async () => {
+    mockBuildTransactionBytes.mockResolvedValue(new Uint8Array([1]))
+    mockSimulateTransactionOutcome.mockResolvedValue(SUCCESS_SIMULATION)
+
+    renderHook((p) => useTransactionSimulation(p), {
+      initialProps: makeParams(),
+    })
+
+    await waitFor(() =>
+      expect(mockSimulateTransactionOutcome).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: 'stillness' }),
+      ),
+    )
+    expect(mockCreateGraphQLCoinMetadataResolver).toHaveBeenCalledWith(
+      expect.anything(),
+      { tenantId: 'stillness' },
     )
   })
 
