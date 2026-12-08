@@ -36,10 +36,12 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   )
 }
 
+// Shortens every address, including type arguments:
 // 0xpackage::module::Name → 0x1234…cdef::module::Name
 function formatCoinType(coinType: string): string {
-  const [pkg, ...rest] = coinType.split('::')
-  return [formatAddress(pkg, 6, 4), ...rest].join('::')
+  return coinType.replace(/0x[0-9a-fA-F]+/g, (address) =>
+    formatAddress(address, 6, 4),
+  )
 }
 
 function BalanceChangeRow({ change }: { change: SimulatedBalanceChange }) {

@@ -1,4 +1,3 @@
-import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import {
   PREDICTED_FAILURE_ACKNOWLEDGEMENT,
   requiresAcknowledgement,
@@ -7,6 +6,7 @@ import {
 import { useRequireAlias } from '@evevault/shared'
 import { Text } from '@evevault/shared/components'
 import Json from '@evevault/shared/components/Json'
+import { isAvailableTenantId } from '@evevault/shared/stores'
 import type { PendingSponsoredTransaction } from '@evevault/shared/types'
 import {
   b64ToBytesOrNull,
@@ -307,7 +307,11 @@ function SignSponsoredTransaction() {
     chain,
     getSenderAddress,
     fallbackSender: senderAddress ?? undefined,
-    tenantId: pending?.tenant as TenantId | undefined,
+    // An unknown JWT tenant falls back to the stored tenant.
+    tenantId:
+      pending?.tenant && isAvailableTenantId(pending.tenant, true)
+        ? pending.tenant
+        : undefined,
   })
 
   const predictedFailure =

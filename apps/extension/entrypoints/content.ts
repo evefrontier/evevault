@@ -62,17 +62,25 @@ function hasSponsoredTarget(data: Record<string, unknown>): boolean {
       )
     case 'manifest-attach':
       return (
-        typeof data.entityId === 'string' && typeof data.manifestId === 'string'
+        typeof data.entityId === 'string' &&
+        typeof data.manifestId === 'string' &&
+        data.name === undefined
       )
     case 'manifest-add-characters':
     case 'manifest-remove-characters':
       return (
         typeof data.manifestId === 'string' &&
         Array.isArray(data.characterIds) &&
-        data.characterIds.every((id) => typeof id === 'number')
+        data.characterIds.every((id) => typeof id === 'number') &&
+        data.entityId === undefined &&
+        data.name === undefined
       )
     default:
-      return typeof data.entityId === 'string' && data.manifestId === undefined
+      return (
+        typeof data.entityId === 'string' &&
+        data.manifestId === undefined &&
+        data.name === undefined
+      )
   }
 }
 

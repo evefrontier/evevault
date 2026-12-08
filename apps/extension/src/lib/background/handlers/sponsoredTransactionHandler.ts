@@ -93,7 +93,7 @@ function toSponsoredInput({
   ) {
     return { txAction: action, entityId, on }
   }
-  if (action === SponsoredTransactionActions.MANIFEST_CREATE && name) {
+  if (action === SponsoredTransactionActions.MANIFEST_CREATE && name?.trim()) {
     return { txAction: action, name }
   }
   if (

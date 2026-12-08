@@ -165,6 +165,7 @@ describe('toSponsoredInput', () => {
   it.each([
     [{ action: SponsoredTransactionActions.MANIFEST_CREATE }],
     [{ action: SponsoredTransactionActions.MANIFEST_CREATE, name: '' }],
+    [{ action: SponsoredTransactionActions.MANIFEST_CREATE, name: '   ' }],
     [{ action: SponsoredTransactionActions.MANIFEST_ATTACH, entityId: '1' }],
     [
       {
