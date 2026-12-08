@@ -77,6 +77,7 @@ function toSponsoredInput({
   on,
   manifestId,
   characterIds,
+  name,
 }: EveFrontierSponsoredTransactionMessage['message']): SponsoredTransactionInput {
   if (
     action === SponsoredTransactionActions.UPDATE_METADATA &&
@@ -91,6 +92,22 @@ function toSponsoredInput({
     on !== undefined
   ) {
     return { txAction: action, entityId, on }
+  }
+  if (action === SponsoredTransactionActions.MANIFEST_CREATE && name?.trim()) {
+    return { txAction: action, name }
+  }
+  if (
+    action === SponsoredTransactionActions.MANIFEST_ATTACH &&
+    entityId !== undefined &&
+    manifestId !== undefined
+  ) {
+    return { txAction: action, entityId, manifestId }
+  }
+  if (
+    action === SponsoredTransactionActions.MANIFEST_DETACH &&
+    entityId !== undefined
+  ) {
+    return { txAction: action, entityId }
   }
   if (
     (action === SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS ||
@@ -108,13 +125,19 @@ function pendingDetails(
   input: SponsoredTransactionInput,
 ): Pick<
   PendingSponsoredTransaction,
-  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds'
+  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds' | 'name'
 > {
   switch (input.txAction) {
     case SponsoredTransactionActions.UPDATE_METADATA:
       return { entityId: input.entityId, metadata: input.metadata }
     case SponsoredTransactionActions.SET_POWER_GRID:
       return { entityId: input.entityId, on: input.on }
+    case SponsoredTransactionActions.MANIFEST_CREATE:
+      return { name: input.name }
+    case SponsoredTransactionActions.MANIFEST_ATTACH:
+      return { entityId: input.entityId, manifestId: input.manifestId }
+    case SponsoredTransactionActions.MANIFEST_DETACH:
+      return { entityId: input.entityId }
     case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
     case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
       return {
@@ -125,8 +148,9 @@ function pendingDetails(
 }
 
 // The account the prepared bytes must be sent from, when wallet-core knows the
-// tenant's world packages and can verify them; undefined otherwise. Throws
-// when verification applies but the account can't be resolved.
+// tenant's world packages; undefined otherwise. Verification then throws if
+// the tenant's ObjectRegistry is unknown. Throws when verification applies but
+// the account can't be resolved.
 async function resolveExpectedSender(
   chain: SuiChain,
   tenant: string,
@@ -278,6 +302,7 @@ async function handleSponsoredTransaction(
       sponsoredTxB64: sponsoredTxReturn.bcsDataB64Bytes,
       preparationId: sponsoredTxReturn.preparationId,
       chain,
+      tenant,
       dapp: permission.context,
       sponsoredAction: input.txAction,
       ...pendingDetails(input),

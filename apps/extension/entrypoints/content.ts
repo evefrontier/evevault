@@ -50,15 +50,38 @@ function hasOptionalBooleanOn(data: Record<string, unknown>): boolean {
   return data.on === undefined || typeof data.on === 'boolean'
 }
 
-// Entity actions name an entityId; manifest actions name a manifestId and
-// character ids.
+// Create names a manifest; attach names an entity and a manifest; character
+// actions name a manifest and character ids; other actions name an entity.
 function hasSponsoredTarget(data: Record<string, unknown>): boolean {
-  if (typeof data.entityId === 'string') return data.manifestId === undefined
-  return (
-    typeof data.manifestId === 'string' &&
-    Array.isArray(data.characterIds) &&
-    data.characterIds.every((id) => typeof id === 'number')
-  )
+  switch (data.action) {
+    case 'manifest-create':
+      return (
+        typeof data.name === 'string' &&
+        data.entityId === undefined &&
+        data.manifestId === undefined
+      )
+    case 'manifest-attach':
+      return (
+        typeof data.entityId === 'string' &&
+        typeof data.manifestId === 'string' &&
+        data.name === undefined
+      )
+    case 'manifest-add-characters':
+    case 'manifest-remove-characters':
+      return (
+        typeof data.manifestId === 'string' &&
+        Array.isArray(data.characterIds) &&
+        data.characterIds.every((id) => typeof id === 'number') &&
+        data.entityId === undefined &&
+        data.name === undefined
+      )
+    default:
+      return (
+        typeof data.entityId === 'string' &&
+        data.manifestId === undefined &&
+        data.name === undefined
+      )
+  }
 }
 
 function isEveVaultRequest(data: unknown): data is Record<string, unknown> {

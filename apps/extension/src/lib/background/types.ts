@@ -30,6 +30,7 @@ export type EveFrontierSponsoredTransactionMessage = BackgroundMessage & {
     on?: boolean
     manifestId?: string
     characterIds?: number[]
+    name?: string
   }
 }
 

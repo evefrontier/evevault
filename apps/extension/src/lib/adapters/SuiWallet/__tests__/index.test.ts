@@ -656,6 +656,56 @@ describe('EveVaultWallet', () => {
   })
 
   it.each([
+    [
+      { txAction: SponsoredTransactionActions.MANIFEST_CREATE, name: 'Corp' },
+      { action: SponsoredTransactionActions.MANIFEST_CREATE, name: 'Corp' },
+    ],
+    [
+      {
+        txAction: SponsoredTransactionActions.MANIFEST_ATTACH,
+        entityId: '42',
+        manifestId: `0x${'5'.repeat(64)}`,
+      },
+      {
+        action: SponsoredTransactionActions.MANIFEST_ATTACH,
+        entityId: '42',
+        manifestId: `0x${'5'.repeat(64)}`,
+      },
+    ],
+    [
+      { txAction: SponsoredTransactionActions.MANIFEST_DETACH, entityId: '42' },
+      { action: SponsoredTransactionActions.MANIFEST_DETACH, entityId: '42' },
+    ],
+  ] as [
+    SponsoredTransactionInput,
+    Record<string, unknown>,
+  ][])('posts %o as a manifest sponsored transaction', async (input, message) => {
+    const wallet = new EveVaultWallet()
+    const promise =
+      wallet.features[
+        EVEFRONTIER_SPONSORED_TRANSACTION
+      ].signSponsoredTransaction(input)
+
+    expect(lastPostedMessage()).toEqual({
+      __to: 'Eve Vault',
+      id: 'request-id',
+      action: WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+      message,
+    })
+
+    dispatchVaultMessage({
+      type: 'sign_success',
+      digest: 'digest',
+      executionStatus: 'success',
+    })
+
+    await expect(promise).resolves.toEqual({
+      digest: 'digest',
+      executionStatus: 'success',
+    })
+  })
+
+  it.each([
     ['strings', ['3000010']],
     ['bigints', [3000010n]],
     ['a string', '3000010'],

@@ -6,6 +6,7 @@ import {
 import { useRequireAlias } from '@evevault/shared'
 import { Text } from '@evevault/shared/components'
 import Json from '@evevault/shared/components/Json'
+import { isAvailableTenantId } from '@evevault/shared/stores'
 import type { PendingSponsoredTransaction } from '@evevault/shared/types'
 import {
   b64ToBytesOrNull,
@@ -132,6 +133,7 @@ function SponsoredRequestDetails({
         <SponsoredDetail label="Action" value={pending?.sponsoredAction} />
         <SponsoredDetail label="Entity" value={pending?.entityId} />
         <SponsoredDetail label="Manifest" value={pending?.manifestId} />
+        <SponsoredDetail label="Name" value={pending?.name} />
         <SponsoredDetail
           label="Characters"
           value={pending?.characterIds?.join(', ')}
@@ -305,6 +307,11 @@ function SignSponsoredTransaction() {
     chain,
     getSenderAddress,
     fallbackSender: senderAddress ?? undefined,
+    // An unknown JWT tenant falls back to the stored tenant.
+    tenantId:
+      pending?.tenant && isAvailableTenantId(pending.tenant, true)
+        ? pending.tenant
+        : undefined,
   })
 
   const predictedFailure =

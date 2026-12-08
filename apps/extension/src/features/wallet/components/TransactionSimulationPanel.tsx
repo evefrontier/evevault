@@ -36,6 +36,14 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   )
 }
 
+// Shortens every address, including type arguments:
+// 0xpackage::module::Name → 0x1234…cdef::module::Name
+function formatCoinType(coinType: string): string {
+  return coinType.replace(/0x[0-9a-fA-F]+/g, (address) =>
+    formatAddress(address, 6, 4),
+  )
+}
+
 function BalanceChangeRow({ change }: { change: SimulatedBalanceChange }) {
   const sign = change.isDebit ? '−' : '+'
   return (
@@ -46,6 +54,12 @@ function BalanceChangeRow({ change }: { change: SimulatedBalanceChange }) {
     >
       {sign}
       {formatDisplayAmount(change.amount, 9)} {change.symbol}
+      {/* A symbol is not an identity: flag unpinned coins and show their type. */}
+      {change.known ? null : (
+        <span className="ml-1 text-(--error)" title={change.coinType}>
+          (unverified coin {formatCoinType(change.coinType)})
+        </span>
+      )}
     </Text>
   )
 }

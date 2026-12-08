@@ -1,5 +1,6 @@
 import {
   CachedCoinMetadataResolver,
+  type CachedCoinMetadataResolverOptions,
   type ResolvedCoinMetadata,
 } from '@evefrontier/wallet-core/transaction'
 import type { SuiGraphQLClient } from '@mysten/sui/graphql'
@@ -29,9 +30,11 @@ const resolvers = new Map<SuiGraphQLClient, CachedCoinMetadataResolver>()
  */
 export function createGraphQLCoinMetadataResolver(
   graphqlClient: SuiGraphQLClient,
+  options?: CachedCoinMetadataResolverOptions,
 ): CachedCoinMetadataResolver {
-  return new CachedCoinMetadataResolver((coinType) =>
-    queryCoinMetadata(graphqlClient, coinType),
+  return new CachedCoinMetadataResolver(
+    (coinType) => queryCoinMetadata(graphqlClient, coinType),
+    options,
   )
 }
 
