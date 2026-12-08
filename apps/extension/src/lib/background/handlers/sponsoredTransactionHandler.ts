@@ -6,7 +6,7 @@ import {
   type SponsoredTransactionInput,
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
-  getTenantEntityDerivation,
+  getTenantWorldPackageIds,
   type TenantId,
 } from '@evefrontier/wallet-core/tenant'
 import {
@@ -148,14 +148,14 @@ function pendingDetails(
 }
 
 // The account the prepared bytes must be sent from, when wallet-core knows the
-// tenant's world packages and ObjectRegistry and can verify them; undefined
-// otherwise. Throws
-// when verification applies but the account can't be resolved.
+// tenant's world packages; undefined otherwise. Verification then throws if
+// the tenant's ObjectRegistry is unknown. Throws when verification applies but
+// the account can't be resolved.
 async function resolveExpectedSender(
   chain: SuiChain,
   tenant: string,
 ): Promise<string | undefined> {
-  if (getTenantEntityDerivation(tenant as TenantId) === undefined) {
+  if (getTenantWorldPackageIds(tenant as TenantId).length === 0) {
     return undefined
   }
   const address = (await getUserForNetwork(chain))?.profile.sui_address
@@ -302,6 +302,7 @@ async function handleSponsoredTransaction(
       sponsoredTxB64: sponsoredTxReturn.bcsDataB64Bytes,
       preparationId: sponsoredTxReturn.preparationId,
       chain,
+      tenant,
       dapp: permission.context,
       sponsoredAction: input.txAction,
       ...pendingDetails(input),
