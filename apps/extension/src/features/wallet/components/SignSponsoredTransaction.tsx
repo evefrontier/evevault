@@ -1,3 +1,4 @@
+import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import {
   PREDICTED_FAILURE_ACKNOWLEDGEMENT,
   requiresAcknowledgement,
@@ -306,6 +307,7 @@ function SignSponsoredTransaction() {
     chain,
     getSenderAddress,
     fallbackSender: senderAddress ?? undefined,
+    tenantId: pending?.tenant as TenantId | undefined,
   })
 
   const predictedFailure =

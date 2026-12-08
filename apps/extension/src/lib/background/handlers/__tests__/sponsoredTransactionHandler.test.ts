@@ -533,6 +533,7 @@ describe('handleSponsoredTransaction', () => {
       sponsoredAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
       manifestId: MANIFEST_ID,
       characterIds: [10, 11],
+      tenant: 'stillness',
     })
     expect(pendingAction).not.toHaveProperty('entityId')
   })

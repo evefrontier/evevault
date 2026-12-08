@@ -1,5 +1,6 @@
 import { buildTransactionBytes } from '@evefrontier/wallet-core/crypto'
-import { getCurrentTenantId } from '@evevault/shared/stores'
+import type { TenantId } from '@evefrontier/wallet-core/tenant'
+import { getCurrentTenantId, useContextStore } from '@evevault/shared/stores'
 import { createSuiGraphQLClient } from '@evevault/shared/sui'
 import { createLogger } from '@evevault/shared/utils'
 import {
@@ -37,6 +38,28 @@ type SimulationParams = {
   getSenderAddress: () => Promise<string | null>
   /** Used only to filter balance changes if `getSenderAddress` returns null. */
   fallbackSender?: string
+  /**
+   * Tenant that decides which EVE coin type counts as known. Defaults to the
+   * stored tenant once the context store has loaded.
+   */
+  tenantId?: TenantId
+}
+
+// The stored tenant, or null until the context store has loaded from storage.
+function useStoredTenantId(): TenantId | null {
+  const storedTenantId = useContextStore(() => getCurrentTenantId())
+  const [hydrated, setHydrated] = useState(() =>
+    useContextStore.persist.hasHydrated(),
+  )
+  useEffect(() => {
+    if (hydrated) return
+    const unsubscribe = useContextStore.persist.onFinishHydration(() =>
+      setHydrated(true),
+    )
+    if (useContextStore.persist.hasHydrated()) setHydrated(true)
+    return unsubscribe
+  }, [hydrated])
+  return hydrated ? storedTenantId : null
 }
 
 async function resolveBytes(
@@ -62,19 +85,23 @@ export function useTransactionSimulation({
   chain,
   getSenderAddress,
   fallbackSender,
+  tenantId: tenantIdParam,
 }: SimulationParams): SimulationState | null {
   const [state, setState] = useState<SimulationState | null>(null)
   const runIdRef = useRef(0)
 
-  const tenantId = getCurrentTenantId()
+  const storedTenantId = useStoredTenantId()
+  const tenantId = tenantIdParam ?? storedTenantId
 
   // One resolver per network and tenant, holding the metadata cache across
   // simulation runs. The tenant decides which EVE coin type counts as known.
   const coinMetadataResolver = useMemo(
     () =>
-      createGraphQLCoinMetadataResolver(createSuiGraphQLClient(chain), {
-        tenantId,
-      }),
+      tenantId === null
+        ? null
+        : createGraphQLCoinMetadataResolver(createSuiGraphQLClient(chain), {
+            tenantId,
+          }),
     [chain, tenantId],
   )
 
@@ -86,6 +113,8 @@ export function useTransactionSimulation({
 
     const runId = ++runIdRef.current
     setState({ status: 'loading' })
+    // Wait for the stored tenant before simulating.
+    if (tenantId === null || coinMetadataResolver === null) return
 
     const run = async () => {
       try {
@@ -132,6 +161,7 @@ export function useTransactionSimulation({
     payload,
     mode,
     suiClient,
+    tenantId,
     coinMetadataResolver,
     getSenderAddress,
     fallbackSender,
