@@ -1,5 +1,8 @@
 import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
+  deriveEntityObjectId,
+  type EntityDerivation,
+  getTenantEntityDerivation,
   getTenantWorldPackageIds,
   TenantId,
 } from '@evefrontier/wallet-core/tenant'
@@ -115,6 +118,65 @@ describe('toSponsoredInput', () => {
       entityId: '1',
       on: false,
     })
+  })
+
+  it('keeps only the name for manifest-create', () => {
+    expect(
+      toSponsoredInput({
+        action: SponsoredTransactionActions.MANIFEST_CREATE,
+        name: 'Corp members',
+        entityId: '1',
+        manifestId: MANIFEST_ID,
+      }),
+    ).toEqual({
+      txAction: SponsoredTransactionActions.MANIFEST_CREATE,
+      name: 'Corp members',
+    })
+  })
+
+  it('keeps only the entity and manifest for manifest-attach', () => {
+    expect(
+      toSponsoredInput({
+        action: SponsoredTransactionActions.MANIFEST_ATTACH,
+        entityId: '1',
+        manifestId: MANIFEST_ID,
+        characterIds: [10],
+      }),
+    ).toEqual({
+      txAction: SponsoredTransactionActions.MANIFEST_ATTACH,
+      entityId: '1',
+      manifestId: MANIFEST_ID,
+    })
+  })
+
+  it('keeps only the entity for manifest-detach', () => {
+    expect(
+      toSponsoredInput({
+        action: SponsoredTransactionActions.MANIFEST_DETACH,
+        entityId: '1',
+        manifestId: MANIFEST_ID,
+      }),
+    ).toEqual({
+      txAction: SponsoredTransactionActions.MANIFEST_DETACH,
+      entityId: '1',
+    })
+  })
+
+  it.each([
+    [{ action: SponsoredTransactionActions.MANIFEST_CREATE }],
+    [{ action: SponsoredTransactionActions.MANIFEST_CREATE, name: '' }],
+    [{ action: SponsoredTransactionActions.MANIFEST_ATTACH, entityId: '1' }],
+    [
+      {
+        action: SponsoredTransactionActions.MANIFEST_ATTACH,
+        manifestId: MANIFEST_ID,
+      },
+    ],
+    [{ action: SponsoredTransactionActions.MANIFEST_DETACH }],
+  ])('rejects %o for missing fields', (request) => {
+    expect(() => toSponsoredInput(request)).toThrow(
+      'Invalid sponsored transaction request',
+    )
   })
 
   it.each([
@@ -301,9 +363,18 @@ describe('handleSponsoredTransaction', () => {
     const [WORLD_PACKAGE] = getTenantWorldPackageIds(TenantId.TIAKI)
     const tiakiToken = `e30.${btoa(JSON.stringify({ tenant: 'tiaki' }))}.sig`
 
+    const entityObjectId = (entityId: string) =>
+      deriveEntityObjectId(
+        'tiaki',
+        entityId,
+        getTenantEntityDerivation(TenantId.TIAKI) as EntityDerivation,
+      )
+
+    // The gateway's set-power-grid call on the entity derived from `entityId`.
     async function gatewayBytes({
       sender = SENDER,
-      target = `${WORLD_PACKAGE}::network_node::set_power`,
+      target = `${WORLD_PACKAGE}::power_grid::set_power_grid`,
+      entityId = '1',
     } = {}) {
       const tx = new Transaction()
       tx.setSender(sender)
@@ -317,7 +388,18 @@ describe('handleSponsoredTransaction', () => {
           digest: '11111111111111111111111111111111',
         },
       ])
-      tx.moveCall({ target, arguments: [tx.pure.u64(1)] })
+      tx.moveCall({
+        target,
+        arguments: [
+          tx.sharedObjectRef({
+            objectId: entityObjectId(entityId),
+            initialSharedVersion: '1',
+            mutable: true,
+          }),
+          tx.pure.u64(1),
+          tx.pure.bool(true),
+        ],
+      })
       return toBase64(await tx.build())
     }
 
@@ -362,6 +444,11 @@ describe('handleSponsoredTransaction', () => {
         'The sponsored transaction sender is not the signing account',
       ],
       [
+        'another entity',
+        { entityId: '2' },
+        'which is not the requested object',
+      ],
+      [
         'a call outside the world packages',
         { target: '0x2::transfer::public_transfer' },
         'which is not a world package',
@@ -380,6 +467,42 @@ describe('handleSponsoredTransaction', () => {
         id: 'sp1',
       })
     })
+  })
+
+  it.each([
+    [
+      { action: SponsoredTransactionActions.MANIFEST_CREATE, name: 'Corp' },
+      { name: 'Corp' },
+      ['entityId', 'manifestId', 'characterIds'],
+    ],
+    [
+      {
+        action: SponsoredTransactionActions.MANIFEST_ATTACH,
+        entityId: '1',
+        manifestId: MANIFEST_ID,
+      },
+      { entityId: '1', manifestId: MANIFEST_ID },
+      ['name', 'characterIds'],
+    ],
+    [
+      { action: SponsoredTransactionActions.MANIFEST_DETACH, entityId: '1' },
+      { entityId: '1' },
+      ['name', 'manifestId', 'characterIds'],
+    ],
+  ])('stores the details of %o for the approval popup', async (request, details, absent) => {
+    await handleSponsoredTransaction(
+      { id: 'sp1', message: request } as EveFrontierSponsoredTransactionMessage,
+      fromTab,
+      vi.fn(),
+    )
+
+    const [{ pendingAction }] = vi.mocked(browser.storage.local.set).mock
+      .calls[0] as [{ pendingAction: Record<string, unknown> }]
+    expect(pendingAction).toMatchObject({
+      sponsoredAction: request.action,
+      ...details,
+    })
+    for (const key of absent) expect(pendingAction).not.toHaveProperty(key)
   })
 
   it('stores manifest details for the approval popup', async () => {

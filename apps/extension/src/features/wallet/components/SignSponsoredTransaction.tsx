@@ -132,6 +132,7 @@ function SponsoredRequestDetails({
         <SponsoredDetail label="Action" value={pending?.sponsoredAction} />
         <SponsoredDetail label="Entity" value={pending?.entityId} />
         <SponsoredDetail label="Manifest" value={pending?.manifestId} />
+        <SponsoredDetail label="Name" value={pending?.name} />
         <SponsoredDetail
           label="Characters"
           value={pending?.characterIds?.join(', ')}

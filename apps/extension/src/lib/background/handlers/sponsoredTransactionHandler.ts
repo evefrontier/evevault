@@ -6,7 +6,7 @@ import {
   type SponsoredTransactionInput,
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
-  getTenantWorldPackageIds,
+  getTenantEntityDerivation,
   type TenantId,
 } from '@evefrontier/wallet-core/tenant'
 import {
@@ -77,6 +77,7 @@ function toSponsoredInput({
   on,
   manifestId,
   characterIds,
+  name,
 }: EveFrontierSponsoredTransactionMessage['message']): SponsoredTransactionInput {
   if (
     action === SponsoredTransactionActions.UPDATE_METADATA &&
@@ -91,6 +92,22 @@ function toSponsoredInput({
     on !== undefined
   ) {
     return { txAction: action, entityId, on }
+  }
+  if (action === SponsoredTransactionActions.MANIFEST_CREATE && name) {
+    return { txAction: action, name }
+  }
+  if (
+    action === SponsoredTransactionActions.MANIFEST_ATTACH &&
+    entityId !== undefined &&
+    manifestId !== undefined
+  ) {
+    return { txAction: action, entityId, manifestId }
+  }
+  if (
+    action === SponsoredTransactionActions.MANIFEST_DETACH &&
+    entityId !== undefined
+  ) {
+    return { txAction: action, entityId }
   }
   if (
     (action === SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS ||
@@ -108,13 +125,19 @@ function pendingDetails(
   input: SponsoredTransactionInput,
 ): Pick<
   PendingSponsoredTransaction,
-  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds'
+  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds' | 'name'
 > {
   switch (input.txAction) {
     case SponsoredTransactionActions.UPDATE_METADATA:
       return { entityId: input.entityId, metadata: input.metadata }
     case SponsoredTransactionActions.SET_POWER_GRID:
       return { entityId: input.entityId, on: input.on }
+    case SponsoredTransactionActions.MANIFEST_CREATE:
+      return { name: input.name }
+    case SponsoredTransactionActions.MANIFEST_ATTACH:
+      return { entityId: input.entityId, manifestId: input.manifestId }
+    case SponsoredTransactionActions.MANIFEST_DETACH:
+      return { entityId: input.entityId }
     case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
     case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
       return {
@@ -125,13 +148,14 @@ function pendingDetails(
 }
 
 // The account the prepared bytes must be sent from, when wallet-core knows the
-// tenant's world packages and can verify them; undefined otherwise. Throws
+// tenant's world packages and ObjectRegistry and can verify them; undefined
+// otherwise. Throws
 // when verification applies but the account can't be resolved.
 async function resolveExpectedSender(
   chain: SuiChain,
   tenant: string,
 ): Promise<string | undefined> {
-  if (getTenantWorldPackageIds(tenant as TenantId).length === 0) {
+  if (getTenantEntityDerivation(tenant as TenantId) === undefined) {
     return undefined
   }
   const address = (await getUserForNetwork(chain))?.profile.sui_address

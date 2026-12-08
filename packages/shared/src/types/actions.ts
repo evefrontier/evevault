@@ -64,6 +64,7 @@ export interface PendingSponsoredTransaction {
   on?: boolean
   manifestId?: string
   characterIds?: number[]
+  name?: string
 }
 
 export type PendingAction =
