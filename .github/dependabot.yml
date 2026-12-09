@@ -1,0 +1,17 @@
+# Opens a PR to bump @evefrontier/wallet-core when a new version is published,
+# so world address changes (regenerated MVR cache) reach this repo without a
+# manual bump. Only wallet-core is covered; other dependencies are unchanged.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: "@evefrontier/wallet-core"
+    # Matches bunfig.toml minimumReleaseAge (86400): a version younger than a
+    # day cannot be installed, so a PR for it would fail CI.
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: "chore(deps)"
