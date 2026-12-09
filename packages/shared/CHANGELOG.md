@@ -10,7 +10,6 @@
 
 ### Patch Changes
 
-- :qa!
 - build image for web
 
 ## 0.1.0

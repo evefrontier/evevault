@@ -12,7 +12,6 @@
 
 ### Patch Changes
 
-- :qa!
 - build image for web
 - Updated dependencies
 - Updated dependencies
