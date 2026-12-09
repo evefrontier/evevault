@@ -10,8 +10,12 @@ updates:
     allow:
       - dependency-name: "@evefrontier/wallet-core"
     # Matches bunfig.toml minimumReleaseAge (86400): a version younger than a
-    # day cannot be installed, so a PR for it would fail CI.
+    # day cannot be installed, so a PR for it would fail CI. zizmor wants 7+
+    # days; this is our own first-party package, released from
+    # evefrontier/wallet-core with npm provenance, and the repo-wide 24 h
+    # install gate is the policy that applies. A week's delay would leave
+    # consumers on stale world ids after every world redeploy.
     cooldown:
-      default-days: 1
+      default-days: 1 # zizmor: ignore[dependabot-cooldown]
     commit-message:
       prefix: "chore(deps)"
