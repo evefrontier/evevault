@@ -1,5 +1,13 @@
 # @evevault/extension
 
+## 0.1.3
+
+### Patch Changes
+
+- add taurus, tunguska and penumbra tenants and bump wallet-core to 0.2.1-alpha.3
+- Updated dependencies
+  - @evevault/shared@0.1.3
+
 ## 0.1.2
 
 ### Patch Changes
