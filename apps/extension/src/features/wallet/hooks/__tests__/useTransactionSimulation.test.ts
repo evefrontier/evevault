@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTransactionSimulation } from '@/features/wallet/hooks/useTransactionSimulation'
 
@@ -9,9 +9,22 @@ const {
   mockCreateSuiGraphQLClient,
   mockCoinMetadataResolve,
   mockCreateGraphQLCoinMetadataResolver,
+  contextStore,
 } = vi.hoisted(() => {
   const mockCoinMetadataResolve = vi.fn()
+  const hydrationListeners = new Set<() => void>()
+  const contextStore = {
+    tenantId: 'stillness',
+    hydrated: true,
+    finishHydration(tenantId: string) {
+      contextStore.tenantId = tenantId
+      contextStore.hydrated = true
+      for (const listener of hydrationListeners) listener()
+    },
+    hydrationListeners,
+  }
   return {
+    contextStore,
     mockBuildTransactionBytes: vi.fn(),
     mockSimulateTransactionOutcome: vi.fn(),
     mockClassifyBuildFailure: vi.fn(),
@@ -31,9 +44,20 @@ vi.mock('@mysten/sui/transactions', () => ({
   Transaction: { from: vi.fn((payload: string) => ({ payload })) },
 }))
 
-vi.mock('@evevault/shared/stores', () => ({
-  getCurrentTenantId: () => 'stillness',
-}))
+vi.mock('@evevault/shared/stores', () => {
+  const useContextStore = (selector: () => string) => selector()
+  useContextStore.persist = {
+    hasHydrated: () => contextStore.hydrated,
+    onFinishHydration: (listener: () => void) => {
+      contextStore.hydrationListeners.add(listener)
+      return () => contextStore.hydrationListeners.delete(listener)
+    },
+  }
+  return {
+    getCurrentTenantId: () => contextStore.tenantId,
+    useContextStore,
+  }
+})
 
 vi.mock('@evevault/shared/sui', () => ({
   createSuiGraphQLClient: mockCreateSuiGraphQLClient,
@@ -90,6 +114,9 @@ function makeParams(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  contextStore.tenantId = 'stillness'
+  contextStore.hydrated = true
+  contextStore.hydrationListeners.clear()
   mockCreateSuiGraphQLClient.mockReturnValue({})
   mockCreateGraphQLCoinMetadataResolver.mockReturnValue({
     resolve: mockCoinMetadataResolve,
@@ -129,6 +156,52 @@ describe('useTransactionSimulation', () => {
     expect(mockCreateGraphQLCoinMetadataResolver).toHaveBeenCalledWith(
       expect.anything(),
       { tenantId: 'stillness' },
+    )
+  })
+
+  it('uses the tenant passed in over the stored tenant', async () => {
+    mockBuildTransactionBytes.mockResolvedValue(new Uint8Array([1]))
+    mockSimulateTransactionOutcome.mockResolvedValue(SUCCESS_SIMULATION)
+
+    renderHook((p) => useTransactionSimulation(p), {
+      initialProps: makeParams({ tenantId: 'utopia' }),
+    })
+
+    await waitFor(() =>
+      expect(mockSimulateTransactionOutcome).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: 'utopia' }),
+      ),
+    )
+    expect(mockCreateGraphQLCoinMetadataResolver).toHaveBeenCalledWith(
+      expect.anything(),
+      { tenantId: 'utopia' },
+    )
+  })
+
+  it('waits for the stored tenant to load before simulating', async () => {
+    contextStore.hydrated = false
+    mockBuildTransactionBytes.mockResolvedValue(new Uint8Array([1]))
+    mockSimulateTransactionOutcome.mockResolvedValue(SUCCESS_SIMULATION)
+
+    const { result } = renderHook((p) => useTransactionSimulation(p), {
+      initialProps: makeParams(),
+    })
+
+    expect(result.current).toEqual({ status: 'loading' })
+    expect(mockSimulateTransactionOutcome).not.toHaveBeenCalled()
+    expect(mockCreateGraphQLCoinMetadataResolver).not.toHaveBeenCalled()
+
+    act(() => contextStore.finishHydration('utopia'))
+
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        status: 'ready',
+        simulation: SUCCESS_SIMULATION,
+      }),
+    )
+    expect(mockSimulateTransactionOutcome).toHaveBeenCalledTimes(1)
+    expect(mockSimulateTransactionOutcome).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'utopia' }),
     )
   })
 

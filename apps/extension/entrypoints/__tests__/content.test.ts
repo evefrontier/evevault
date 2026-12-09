@@ -117,6 +117,65 @@ describe('content bridge message validation', () => {
     ).toBe(true)
   })
 
+  it.each([
+    [{ action: 'manifest-create', name: 'Corp members' }],
+    [{ action: 'manifest-attach', entityId: '1', manifestId: '0x5a6b' }],
+    [{ action: 'manifest-detach', entityId: '1' }],
+  ])('allows the manifest sponsored request %o', (message) => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message,
+      }),
+    ).toBe(true)
+  })
+
+  it.each([
+    [{ action: 'manifest-create' }],
+    [{ action: 'manifest-create', name: 'Corp', manifestId: '0x5a6b' }],
+    [{ action: 'manifest-attach', entityId: '1' }],
+    [{ action: 'manifest-attach', manifestId: '0x5a6b' }],
+    [{ action: 'manifest-detach', entityId: '1', manifestId: '0x5a6b' }],
+    [{ action: 'manifest-detach', entityId: '1', name: 'Corp' }],
+    [
+      {
+        action: 'manifest-attach',
+        entityId: '1',
+        manifestId: '0x5a6b',
+        name: 'Corp',
+      },
+    ],
+    [
+      {
+        action: 'manifest-add-characters',
+        manifestId: '0x5a6b',
+        characterIds: [10],
+        entityId: '1',
+      },
+    ],
+    [
+      {
+        action: 'manifest-remove-characters',
+        manifestId: '0x5a6b',
+        characterIds: [10],
+        name: 'Corp',
+      },
+    ],
+  ])('rejects the manifest sponsored request %o', (message) => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message,
+      }),
+    ).toBe(false)
+  })
+
   it('rejects sponsored requests without a valid target', () => {
     expect(
       content.isAllowedPageMessage({

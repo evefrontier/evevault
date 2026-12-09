@@ -68,6 +68,16 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
       }
     case SponsoredTransactionActions.SET_POWER_GRID:
       return { action: input.txAction, entityId: input.entityId, on: input.on }
+    case SponsoredTransactionActions.MANIFEST_CREATE:
+      return { action: input.txAction, name: input.name }
+    case SponsoredTransactionActions.MANIFEST_ATTACH:
+      return {
+        action: input.txAction,
+        entityId: input.entityId,
+        manifestId: input.manifestId,
+      }
+    case SponsoredTransactionActions.MANIFEST_DETACH:
+      return { action: input.txAction, entityId: input.entityId }
     case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
     case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
       // The content script drops non-number ids without replying.

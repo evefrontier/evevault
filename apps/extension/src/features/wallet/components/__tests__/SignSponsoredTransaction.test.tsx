@@ -181,6 +181,27 @@ describe('SignSponsoredTransaction', () => {
     expect(screen.getByText('Loading...')).toBeInTheDocument()
   })
 
+  it.each([
+    ['liminality', 'liminality'],
+    ['unknown-tenant', undefined],
+  ])('simulates with JWT tenant %s as %s', async (tenant, expected) => {
+    stubPending({
+      windowId: 1,
+      requestId: 'req-1',
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-1',
+      sponsoredAction: 'set-power-grid',
+      entityId: '42',
+      on: false,
+      chain: 'sui:testnet',
+      tenant,
+    })
+    await renderSignSponsored()
+    expect(mockUseTransactionSimulation).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: expected }),
+    )
+  })
+
   it('shows pending sponsored action details when loaded', async () => {
     stubPending({
       windowId: 1,

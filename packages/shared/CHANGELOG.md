@@ -1,5 +1,11 @@
 # @evevault/shared
 
+## 0.1.2
+
+### Patch Changes
+
+- add sponsored transactions for create, attach, detach
+
 ## 0.1.1
 
 ### Patch Changes

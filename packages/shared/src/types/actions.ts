@@ -57,6 +57,8 @@ export interface PendingSponsoredTransaction {
   sponsoredTxB64: string
   preparationId: string
   chain: SuiChain
+  /** Tenant from the session JWT that the gateway built the bytes for. */
+  tenant?: string
   dapp?: DappRequestContext
   sponsoredAction?: string
   entityId?: string
@@ -64,6 +66,7 @@ export interface PendingSponsoredTransaction {
   on?: boolean
   manifestId?: string
   characterIds?: number[]
+  name?: string
 }
 
 export type PendingAction =
