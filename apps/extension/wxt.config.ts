@@ -133,7 +133,8 @@ export default defineConfig(() => {
       ...(includeExtensionKey ? { key: envVars.EXTENSION_ID } : {}),
       name: 'EVE Vault',
       version,
-      description: 'EVE Vault for EVE Frontier with ZKLogin',
+      description:
+        'EVE Vault, the official wallet for EVE Frontier, with ZKLogin',
       permissions: ['identity', 'storage', 'offscreen'],
       action: {
         default_popup: 'popup.html',
