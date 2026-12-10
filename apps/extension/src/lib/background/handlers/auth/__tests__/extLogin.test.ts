@@ -108,6 +108,8 @@ vi.mock('../authHelpers', () => ({
   extractState: (url: string) => new URL(url).searchParams.get('state'),
   getCurrentChain: mocks.getCurrentChain,
   getCurrentChainFromStorage: mocks.getCurrentChainFromStorage,
+  isAuthAccessDenied: (url: string) =>
+    new URL(url).searchParams.get('error') === 'access_denied',
   isAuthFlowCancelled: mocks.isAuthFlowCancelled,
   sendAuthError: mocks.sendAuthError,
   sendExtensionAuthSuccess: mocks.sendExtensionAuthSuccess,
@@ -502,6 +504,34 @@ describe('handleExtLogin', () => {
       })
     })
     expect(mockExchangeCodeForToken).not.toHaveBeenCalled()
+    expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+      'ext_popup',
+      'idp',
+      'error',
+    )
+  })
+
+  it('records a cancel when the user declines at the sign-in page', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+    mocks.extractAuthCode.mockReturnValue(null)
+    installChromeIdentityMock(
+      'https://extension.example/callback?error=access_denied&state=test-state',
+    )
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() =>
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'ext_popup',
+        'idp',
+        'cancel',
+      ),
+    )
   })
 
   it('sends auth error when token exchange throws', async () => {

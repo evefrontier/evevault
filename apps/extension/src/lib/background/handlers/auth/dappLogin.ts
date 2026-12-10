@@ -39,6 +39,7 @@ import {
   extractAuthCode,
   extractState,
   getCurrentChain,
+  isAuthAccessDenied,
   isAuthFlowCancelled,
   sendDappConnectSuccessToTab,
 } from './authHelpers'
@@ -525,8 +526,9 @@ async function handleOAuthCallback(
 
   const authCode = extractAuthCode(responseUrl)
   if (!authCode) {
-    recordSignOutcome('connect', 'error')
-    recordLoginFailure('dapp_connect', 'idp', 'error')
+    const denied = isAuthAccessDenied(responseUrl)
+    recordSignOutcome('connect', denied ? 'rejected' : 'error')
+    recordLoginFailure('dapp_connect', 'idp', denied ? 'cancel' : 'error')
     sendAuthErrorToTabIds(
       target,
       ids,

@@ -45,6 +45,12 @@ const h: AuthStoreMockHandles = vi.hoisted(() => ({
   mockVerifyIdTokenForTenant: vi.fn(),
 }))
 
+const { mockRecordCount } = vi.hoisted(() => ({ mockRecordCount: vi.fn() }))
+vi.mock('#/telemetry/record', () => ({
+  recordCount: mockRecordCount,
+  recordDuration: vi.fn(),
+}))
+
 vi.mock('#/auth/authConfig', () => makeAuthConfigMock(h))
 vi.mock('#/auth/storageService', () => makeStorageServiceMock(h))
 vi.mock('#/auth/userJwtSync', () => makeUserJwtSyncMock(h))
@@ -67,7 +73,7 @@ import { useContextStore } from '#/stores'
 describe('authStore.login() web path', () => {
   beforeEach(() => {
     setupAuthStoreMocks(h, { tenantId: 'tauceti' })
-    h.mockSigninRedirect.mockImplementation(() => undefined)
+    h.mockSigninRedirect.mockResolvedValue(undefined)
     vi.mocked(useContextStore.getState).mockReturnValue({
       chain: SUI_TESTNET_CHAIN,
     } as ReturnType<typeof useContextStore.getState>)
@@ -84,7 +90,7 @@ describe('authStore.login() web path', () => {
     h.mockInitializeForChain.mockImplementation(async () => {
       callOrder.push('initializeForChain')
     })
-    h.mockSigninRedirect.mockImplementation(() => {
+    h.mockSigninRedirect.mockImplementation(async () => {
       callOrder.push('signinRedirect')
     })
 
@@ -97,7 +103,7 @@ describe('authStore.login() web path', () => {
 
   it('stores tenantId in sessionStorage before redirecting', async () => {
     let tenantAtRedirect: string | null = null
-    h.mockSigninRedirect.mockImplementation(() => {
+    h.mockSigninRedirect.mockImplementation(async () => {
       tenantAtRedirect = sessionStorage.getItem('evevault_oauth_tenant')
     })
 
@@ -108,7 +114,7 @@ describe('authStore.login() web path', () => {
 
   it('stores the login start time before redirecting', async () => {
     let startedAtRedirect: string | null = null
-    h.mockSigninRedirect.mockImplementation(() => {
+    h.mockSigninRedirect.mockImplementation(async () => {
       startedAtRedirect = sessionStorage.getItem(
         'evevault:web-login-started-at',
       )
@@ -117,6 +123,23 @@ describe('authStore.login() web path', () => {
     await useAuthStore.getState().login()
 
     expect(Number(startedAtRedirect)).toBeGreaterThan(0)
+  })
+
+  it('records an idp failure when the redirect cannot start', async () => {
+    h.mockSigninRedirect.mockRejectedValue(new Error('discovery failed'))
+
+    await useAuthStore.getState().login()
+
+    await vi.waitFor(() =>
+      expect(mockRecordCount).toHaveBeenCalledWith('vault_login_total', {
+        flow: 'web',
+        step: 'idp',
+        outcome: 'error',
+      }),
+    )
+    expect(sessionStorage.getItem('evevault:web-login-started-at')).toBeNull()
+    expect(useAuthStore.getState().error).toBeTruthy()
+    expect(useAuthStore.getState().loading).toBe(false)
   })
 
   it('does not call signinRedirect on non-zkLogin chains', async () => {

@@ -41,16 +41,27 @@ export async function timedFetch(
   return response
 }
 
-// grpc-web reports a status the fullnode returned as an RpcError with that
-// code, and a request that got no answer as INTERNAL.
+// fetch's rejection messages when no response arrived (Chrome, Firefox,
+// Safari). grpc-web passes them on as an INTERNAL RpcError.
+const FETCH_FAILURE_MESSAGES = [
+  'Failed to fetch',
+  'NetworkError when attempting to fetch resource.',
+  'Load failed',
+]
+
+// grpc-web reports a status the fullnode returned, INTERNAL included, as an
+// RpcError with that code. A request that got no response becomes INTERNAL
+// with fetch's message, or CANCELLED when aborted.
 function suiRpcErrorOutcome(error: unknown): DependencyOutcome {
-  const code =
-    error instanceof Error && error.name === 'RpcError'
-      ? (error as Error & { code?: unknown }).code
-      : undefined
-  return typeof code === 'string' && code !== 'INTERNAL'
-    ? 'http_error'
-    : 'network_error'
+  if (!(error instanceof Error) || error.name !== 'RpcError') {
+    return 'network_error'
+  }
+  const { code } = error as Error & { code?: unknown }
+  if (typeof code !== 'string' || code === 'CANCELLED') return 'network_error'
+  if (code === 'INTERNAL' && FETCH_FAILURE_MESSAGES.includes(error.message)) {
+    return 'network_error'
+  }
+  return 'http_error'
 }
 
 /**

@@ -809,6 +809,12 @@ describe('handleDappLogin', () => {
         'error',
         'error',
       ],
+      [
+        'the user declining at the sign-in page',
+        () => Promise.resolve(`${REDIRECT}?error=access_denied&state=state-1`),
+        'rejected',
+        'cancel',
+      ],
     ])('records %s as %s', async (_label, flow, outcome, loginOutcome) => {
       await connectWithAuthFlow(flow())
 

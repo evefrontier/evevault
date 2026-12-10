@@ -90,6 +90,14 @@ export function isAuthFlowCancelled(error: unknown): boolean {
   )
 }
 
+/**
+ * True when the identity provider redirected back with `error=access_denied`,
+ * meaning the user cancelled or declined sign-in there.
+ */
+export function isAuthAccessDenied(responseUrl: string): boolean {
+  return new URL(responseUrl).searchParams.get('error') === 'access_denied'
+}
+
 export function extractAuthCode(responseUrl: string): string | null {
   return new URL(responseUrl).searchParams.get('code')
 }

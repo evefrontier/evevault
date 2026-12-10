@@ -23,6 +23,7 @@ import {
   extractState,
   getCurrentChain,
   getCurrentChainFromStorage,
+  isAuthAccessDenied,
   isAuthFlowCancelled,
   sendAuthError,
   sendExtensionAuthSuccess,
@@ -290,8 +291,12 @@ async function handleOAuthResponse({
   tenantId: TenantId
   startedAt: number
 }) {
-  const fail = (step: LoginStep, error: unknown) => {
-    recordLoginFailure('ext_popup', step, 'error')
+  const fail = (
+    step: LoginStep,
+    error: unknown,
+    outcome: 'cancel' | 'error' = 'error',
+  ) => {
+    recordLoginFailure('ext_popup', step, outcome)
     sendAuthError(id, error)
   }
 
@@ -308,7 +313,11 @@ async function handleOAuthResponse({
   try {
     const authCode = extractAuthCode(responseUrl)
     if (!authCode) {
-      fail('idp', { message: 'No authorization code received' })
+      fail(
+        'idp',
+        { message: 'No authorization code received' },
+        isAuthAccessDenied(responseUrl) ? 'cancel' : 'error',
+      )
       return
     }
 

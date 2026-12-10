@@ -20,8 +20,8 @@ function recorded() {
   return sink.mock.calls.map(([obs]) => obs)
 }
 
-function rpcError(code: string): Error {
-  return Object.assign(new Error(code), { name: 'RpcError', code })
+function rpcError(code: string, message = code): Error {
+  return Object.assign(new Error(message), { name: 'RpcError', code })
 }
 
 beforeEach(() => {
@@ -110,9 +110,10 @@ describe('timedSuiRpc', () => {
     ])
   })
 
-  it('records a status the fullnode returned as http_error', async () => {
-    const error = rpcError('INVALID_ARGUMENT')
-
+  it.each([
+    ['INVALID_ARGUMENT', rpcError('INVALID_ARGUMENT')],
+    ['INTERNAL', rpcError('INTERNAL', 'Internal Server Error')],
+  ])('records a %s status the fullnode returned as http_error', async (_code, error) => {
     await expect(
       timedSuiRpc(async () => {
         throw error
@@ -125,7 +126,16 @@ describe('timedSuiRpc', () => {
   })
 
   it.each([
-    ['an RpcError with code INTERNAL', rpcError('INTERNAL')],
+    ['a failed fetch (Chrome)', rpcError('INTERNAL', 'Failed to fetch')],
+    [
+      'a failed fetch (Firefox)',
+      rpcError('INTERNAL', 'NetworkError when attempting to fetch resource.'),
+    ],
+    ['a failed fetch (Safari)', rpcError('INTERNAL', 'Load failed')],
+    [
+      'an aborted request',
+      rpcError('CANCELLED', 'The user aborted a request.'),
+    ],
     ['any other error', new Error('boom')],
   ])('records %s as network_error', async (_label, error) => {
     await expect(
