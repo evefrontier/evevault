@@ -36,6 +36,13 @@ export const TENANT_KEYS: Record<TenantId, TenantConfig> = {
     webOrigin: 'https://ptu.evevault.evefrontier.com',
     tier: 'ptu',
   },
+  penumbra: {
+    clientId: '5f539891-dd39-4e15-9076-a991e6e60b6e',
+    serverUrl: 'https://ptu.auth.evefrontier.com',
+    webOrigin: 'https://ptu.evevault.evefrontier.com',
+    tier: 'ptu',
+    isDev: true,
+  },
   utopia: {
     clientId: '00d3ce5b-4cab-4970-a9dc-e122fc1d30ce',
     serverUrl: 'https://test.auth.evefrontier.com',
@@ -73,6 +80,20 @@ export const TENANT_KEYS: Record<TenantId, TenantConfig> = {
   },
   tiaki: {
     clientId: '7b70cc89-4383-4cb7-8ba5-73154b06d7e1',
+    serverUrl: 'https://test.auth.evefrontier.com',
+    webOrigin: 'https://test.evevault.evefrontier.com',
+    tier: 'test',
+    isDev: true,
+  },
+  taurus: {
+    clientId: 'dfc23add-e52a-4d42-8f46-479f38336f7d',
+    serverUrl: 'https://test.auth.evefrontier.com',
+    webOrigin: 'https://test.evevault.evefrontier.com',
+    tier: 'test',
+    isDev: true,
+  },
+  tunguska: {
+    clientId: '6bb5bab6-926d-4b5c-a347-37833001df12',
     serverUrl: 'https://test.auth.evefrontier.com',
     webOrigin: 'https://test.evevault.evefrontier.com',
     tier: 'test',

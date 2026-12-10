@@ -105,12 +105,15 @@ export function isAvailableTenantId(
 const TENANT_LABELS: Record<TenantId, string> = {
   stillness: 'Stillness',
   liminality: 'Liminality',
+  penumbra: 'Penumbra',
   utopia: 'Utopia',
   umbra: 'Umbra',
   tauceti: 'Tauceti',
+  taurus: 'Taurus',
   tesseract: 'Tesseract',
   tetra: 'Tetra',
   tiaki: 'Tiaki',
+  tunguska: 'Tunguska',
 }
 
 /**
