@@ -48,14 +48,23 @@ const { mocks, logger } = vi.hoisted(() => {
       takePendingAttempt: vi.fn(),
       sendPendingAuthError: vi.fn(),
       recordCount: vi.fn(),
+      recordLoginSuccess: vi.fn(),
+      recordLoginFailure: vi.fn(),
     },
   }
 })
 
-vi.mock('@evevault/shared/telemetry', () => ({
-  recordCount: mocks.recordCount,
-  recordDuration: vi.fn(),
-}))
+vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@evevault/shared/telemetry')>()
+  return {
+    loginStepOf: actual.loginStepOf,
+    recordCount: mocks.recordCount,
+    recordDuration: vi.fn(),
+    recordLoginSuccess: mocks.recordLoginSuccess,
+    recordLoginFailure: mocks.recordLoginFailure,
+  }
+})
 
 vi.mock('@evevault/shared', () => ({
   storeJwt: mocks.storeJwt,
@@ -744,7 +753,10 @@ describe('handleDappLogin', () => {
       })
     })
 
-    async function connectWithAuthFlow(flow: Promise<string>) {
+    async function connectWithAuthFlow(
+      flow: Promise<string>,
+      reply: 'auth_error' | 'auth_success' = 'auth_error',
+    ) {
       vi.mocked(browser.identity.launchWebAuthFlow).mockReturnValue(flow)
       await handleDappLogin(
         { id: 'oauth' },
@@ -759,7 +771,7 @@ describe('handleDappLogin', () => {
       await vi.waitFor(() =>
         expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
           42,
-          expect.objectContaining({ id: 'oauth', type: 'auth_error' }),
+          expect.objectContaining({ id: 'oauth', type: reply }),
           { documentId: 'doc-1' },
         ),
       )
@@ -770,35 +782,102 @@ describe('handleDappLogin', () => {
         'the user cancels sign-in',
         () => Promise.reject(new Error('The user did not approve access.')),
         'rejected',
+        'cancel',
       ],
       [
         'the user cancels sign-in on Firefox',
         () => Promise.reject(new Error('User cancelled or denied access.')),
         'rejected',
+        'cancel',
       ],
       [
         'the sign-in page fails to load',
         () =>
           Promise.reject(new Error('Authorization page could not be loaded.')),
         'error',
+        'error',
       ],
       [
         'the state does not match',
         () => Promise.resolve(`${REDIRECT}?code=code&state=other`),
+        'error',
         'error',
       ],
       [
         'the response has no code',
         () => Promise.resolve(`${REDIRECT}?state=state-1`),
         'error',
+        'error',
       ],
-    ])('records %s as %s', async (_label, flow, outcome) => {
+    ])('records %s as %s', async (_label, flow, outcome, loginOutcome) => {
       await connectWithAuthFlow(flow())
 
       expect(mocks.recordCount).toHaveBeenCalledWith(
         'vault_sign_requests_total',
         { action: 'connect', outcome },
       )
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'dapp_connect',
+        'idp',
+        loginOutcome,
+      )
+      expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
+    })
+
+    it('records a completed sign-in with its duration', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+        'auth_success',
+      )
+
+      expect(mocks.recordLoginSuccess).toHaveBeenCalledWith(
+        'dapp_connect',
+        expect.any(Number),
+      )
+      expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
+    })
+
+    it('records the step a failed token exchange stopped at', async () => {
+      const { tagLoginStep } = await vi.importActual<
+        typeof import('@evevault/shared/telemetry')
+      >('@evevault/shared/telemetry')
+      mocks.exchangeCodeForToken.mockRejectedValue(
+        tagLoginStep(new Error('bad nonce'), 'jwt_verify'),
+      )
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+      )
+
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'dapp_connect',
+        'jwt_verify',
+        'error',
+      )
+    })
+
+    it('records a failed account lookup as the zkLogin address step', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+      mockGetZkLoginAddress.mockRejectedValue(new Error('lookup failed'))
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+      )
+
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'dapp_connect',
+        'zklogin_address',
+        'error',
+      )
+      expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
     })
 
     it('records a failed token exchange as an error', async () => {

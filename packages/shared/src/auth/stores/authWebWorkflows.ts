@@ -5,6 +5,7 @@ import { resolveExpiresAt } from '#/auth/utils/authStoreUtils'
 import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { useDeviceStore } from '#/stores'
 import { getCurrentTenantId, OAuthTenantSessionKey } from '#/stores/tenantStore'
+import { markWebLoginStarted } from '#/telemetry/login'
 import { isZkLoginSuiChain, type ZkLoginSuiChain } from '#/types/networks'
 import { createLogger } from '#/utils'
 import { persistEnrichedUser } from './authUserSession'
@@ -126,6 +127,7 @@ export async function loginWebSession(
       sessionStorage.setItem(OAuthTenantSessionKey, getCurrentTenantId())
     }
 
+    markWebLoginStarted()
     getUserManagerInstance().signinRedirect()
     set({ loading: false })
   } catch (error) {

@@ -1,5 +1,6 @@
 import { TenantId } from '@evefrontier/wallet-core/tenant'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { loginStepOf } from '#/telemetry/login'
 import { makeJwt } from '#/testing'
 
 const { getTenantConfigMock, verifyIdTokenForTenantMock } = vi.hoisted(() => ({
@@ -91,7 +92,38 @@ describe('exchangeCodeForToken', () => {
         TenantId.STILLNESS,
         { codeVerifier: 'verifier', nonce: 'test-nonce' },
       ),
-    ).rejects.toThrow('signature verification failed')
+    ).rejects.toSatisfy(
+      (error) =>
+        error instanceof Error &&
+        error.message === 'signature verification failed' &&
+        loginStepOf(error, 'done') === 'jwt_verify',
+    )
+  })
+
+  it('marks a failed token request as the token exchange step', async () => {
+    getTenantConfigMock.mockReturnValue({
+      clientId: 'client-id',
+      serverUrl: 'https://issuer.example',
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('invalid_grant', { status: 400 })),
+    )
+
+    const { exchangeCodeForToken } = await import('#/auth/exchangeCode')
+    await expect(
+      exchangeCodeForToken(
+        'auth-code',
+        'chrome-extension://extension-id/callback.html',
+        TenantId.STILLNESS,
+        { codeVerifier: 'verifier', nonce: 'test-nonce' },
+      ),
+    ).rejects.toSatisfy(
+      (error) =>
+        error instanceof Error &&
+        error.message === 'Token exchange failed: invalid_grant' &&
+        loginStepOf(error, 'done') === 'token_exchange',
+    )
   })
 
   it('throws when the verified nonce does not match the nonce sent', async () => {
@@ -126,6 +158,11 @@ describe('exchangeCodeForToken', () => {
         TenantId.STILLNESS,
         { codeVerifier: 'verifier', nonce: 'test-nonce' },
       ),
-    ).rejects.toThrow(/nonce/i)
+    ).rejects.toSatisfy(
+      (error) =>
+        error instanceof Error &&
+        /nonce/i.test(error.message) &&
+        loginStepOf(error, 'done') === 'jwt_verify',
+    )
   })
 })

@@ -1,4 +1,5 @@
 import { getTelemetryRequestHeaders } from '#/telemetry/context'
+import { timedFetch } from '#/telemetry/dependency'
 import type { ZkLoginAddressData } from '#/types/zkLogin'
 import { getApiContext } from './getApiContext'
 import type { GetZkLoginAddressParams } from './types'
@@ -27,7 +28,7 @@ export async function getZkLoginAddress(
 
   const { apiBaseUrl, tenant } = getApiContext(jwt)
 
-  const response = await fetch(`${apiBaseUrl}/auth/zklogin`, {
+  const response = await timedFetch('vault_api', `${apiBaseUrl}/auth/zklogin`, {
     method: 'GET',
     headers: {
       ...getTelemetryRequestHeaders(),

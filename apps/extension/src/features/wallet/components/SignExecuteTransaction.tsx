@@ -1,4 +1,8 @@
-import { recordCount, recordDuration } from '@evevault/shared/telemetry'
+import {
+  recordCount,
+  recordDuration,
+  timedSuiRpc,
+} from '@evevault/shared/telemetry'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import { useQueryClient } from '@tanstack/react-query'
 import { parseExecResult } from './parseExecResult'
@@ -13,19 +17,19 @@ function SignAndExecuteTransaction() {
       title="Sign and Execute Transaction"
       onSign={async ({ bytes, signature, txb }, storeResult) => {
         const submittedAt = Date.now()
-        const execResult = await suiClient
-          .executeTransaction({
+        const execResult = await timedSuiRpc(() =>
+          suiClient.executeTransaction({
             transaction: txb,
             signatures: [signature],
             include: { effects: true },
+          }),
+        ).catch((error: unknown) => {
+          recordCount('vault_tx_submit_total', {
+            source: 'dapp',
+            outcome: 'rpc_error',
           })
-          .catch((error: unknown) => {
-            recordCount('vault_tx_submit_total', {
-              source: 'dapp',
-              outcome: 'rpc_error',
-            })
-            throw error
-          })
+          throw error
+        })
 
         let parsed: ReturnType<typeof parseExecResult>
         try {

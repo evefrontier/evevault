@@ -1,6 +1,7 @@
 import { getExtendedEphemeralPublicKey } from '@mysten/sui/zklogin'
 import { getApiContext } from '#/auth'
 import { getTelemetryRequestHeaders } from '#/telemetry/context'
+import { timedFetch } from '#/telemetry/dependency'
 import type { ZkProofParams } from '#/types/wallet'
 import type { ZkProofData } from '#/types/zkLogin'
 import { createLogger } from '#/utils/logger'
@@ -29,16 +30,20 @@ export const fetchZkProof = async (
 
   const { apiBaseUrl, tenant } = getApiContext(idToken)
 
-  const response = await fetch(`${apiBaseUrl}/auth/zklogin/zkp`, {
-    method: 'POST',
-    headers: {
-      ...getTelemetryRequestHeaders(),
-      'X-Tenant': tenant,
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+  const response = await timedFetch(
+    'vault_api',
+    `${apiBaseUrl}/auth/zklogin/zkp`,
+    {
+      method: 'POST',
+      headers: {
+        ...getTelemetryRequestHeaders(),
+        'X-Tenant': tenant,
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body,
     },
-    body,
-  })
+  )
 
   if (!response.ok) {
     const responseBody = await response.text()

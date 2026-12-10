@@ -106,6 +106,19 @@ describe('authStore.login() web path', () => {
     expect(tenantAtRedirect).toBe('tauceti')
   })
 
+  it('stores the login start time before redirecting', async () => {
+    let startedAtRedirect: string | null = null
+    h.mockSigninRedirect.mockImplementation(() => {
+      startedAtRedirect = sessionStorage.getItem(
+        'evevault:web-login-started-at',
+      )
+    })
+
+    await useAuthStore.getState().login()
+
+    expect(Number(startedAtRedirect)).toBeGreaterThan(0)
+  })
+
   it('does not call signinRedirect on non-zkLogin chains', async () => {
     // isZkLoginSuiChain returns true only for devnet, testnet, and mainnet.
     // SUI_LOCALNET_CHAIN ("sui:localnet") is explicitly excluded, so login skips

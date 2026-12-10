@@ -6,6 +6,13 @@ import {
   verifyIdTokenForTenant,
 } from '@evevault/shared/auth'
 import { Heading, Text } from '@evevault/shared/components'
+import {
+  loginStepOf,
+  recordLoginFailure,
+  recordLoginSuccess,
+  takeWebLoginStartedAt,
+  withLoginStep,
+} from '@evevault/shared/telemetry'
 import type { RoutePath } from '@evevault/shared/types'
 import {
   createLogger,
@@ -29,7 +36,9 @@ let callbackExchangeStarted = false
  * Exchanges the OAuth code, attaches the zkLogin address to the stored user,
  * and resolves to the route the caller should navigate to. Throws on failure.
  */
-const completeOAuthCallback = async (): Promise<RoutePath> => {
+const completeOAuthCallback = async (
+  idpError: string | null,
+): Promise<RoutePath> => {
   const redirectAfterLogin = sessionStorage.getItem(
     SESSION_STORAGE_REDIRECT_KEY,
   )
@@ -45,18 +54,27 @@ const completeOAuthCallback = async (): Promise<RoutePath> => {
     throw new Error(`Invalid tenant id: ${tenantId}`)
   }
   const userManager = getUserManager(tenantId)
-  const user = await userManager.signinRedirectCallback()
+  // With an identity provider error there is no code, so a failure here
+  // belongs to the identity provider step.
+  const { user, idToken } = await withLoginStep(
+    idpError ? 'idp' : 'token_exchange',
+    async () => {
+      const signedIn = await userManager.signinRedirectCallback()
+      if (!signedIn?.id_token) {
+        throw new Error('Failed to authenticate')
+      }
+      return { user: signedIn, idToken: signedIn.id_token }
+    },
+  )
 
-  if (!user?.id_token) {
-    throw new Error('Failed to authenticate')
-  }
-
-  await verifyIdTokenForTenant(user.id_token, tenantId)
+  await withLoginStep('jwt_verify', () =>
+    verifyIdTokenForTenant(idToken, tenantId),
+  )
 
   // Get zkLogin address
-  const { salt, address } = await getZkLoginAddress({
-    jwt: user.id_token,
-  })
+  const { salt, address } = await withLoginStep('zklogin_address', () =>
+    getZkLoginAddress({ jwt: idToken }),
+  )
 
   // Update user profile with zkLogin address.
   // salt is kept in-memory (Zustand) for signing but stripped from sessionStorage
@@ -82,6 +100,17 @@ const completeOAuthCallback = async (): Promise<RoutePath> => {
   return isRoutePath(redirectTo) ? redirectTo : FALLBACK_ROUTE
 }
 
+// Records a failed callback. The identity provider reports a user who cancels
+// or declines as `access_denied`; errors before the token exchange count as the
+// identity provider step.
+function recordWebLoginFailure(error: unknown, idpError: string | null): void {
+  recordLoginFailure(
+    'web',
+    loginStepOf(error, 'idp'),
+    idpError === 'access_denied' ? 'cancel' : 'error',
+  )
+}
+
 /** Shared centered layout for both the loading and error states. */
 const CallbackLayout = ({ children }: { children: ReactNode }) => (
   <div className="flex flex-col items-center justify-between gap-4 w-full h-full">
@@ -104,8 +133,22 @@ export const CallbackScreen = () => {
       return
     }
     callbackExchangeStarted = true
+    const startedAt = takeWebLoginStartedAt()
+    // Set by the identity provider instead of a code when sign-in did not
+    // complete there.
+    const idpError = new URLSearchParams(window.location.search).get('error')
 
-    completeOAuthCallback()
+    completeOAuthCallback(idpError)
+      .then(
+        (destination) => {
+          recordLoginSuccess('web', startedAt)
+          return destination
+        },
+        (err: unknown) => {
+          recordWebLoginFailure(err, idpError)
+          throw err
+        },
+      )
       .then((destination) => navigate({ to: destination }))
       .catch((err) => {
         log.error('OAuth callback error', err)

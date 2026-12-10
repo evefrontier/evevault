@@ -5,7 +5,12 @@ import {
   getZkLoginAddress,
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
-import { recordCount } from '@evevault/shared/telemetry'
+import {
+  loginStepOf,
+  recordCount,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from '@evevault/shared/telemetry'
 import type { DappRequestContext, JwtResponse } from '@evevault/shared/types'
 import {
   isLocalnetChain,
@@ -34,6 +39,7 @@ import {
   extractAuthCode,
   extractState,
   getCurrentChain,
+  isAuthFlowCancelled,
   sendDappConnectSuccessToTab,
 } from './authHelpers'
 import {
@@ -101,6 +107,7 @@ type OAuthCallbackContext = {
   nonce: string
   target: TabDocument
   dappContext: DappRequestContext
+  startedAt: number
 }
 
 /** A dapp connect bound to the page document that sent it. */
@@ -366,6 +373,7 @@ function buildDappAccountMetadata(
   return { address, publicKey }
 }
 
+// Returns false when the account lookup failed and an error was sent.
 async function completeDappConnect({
   target,
   ids,
@@ -373,12 +381,12 @@ async function completeDappConnect({
   chain,
   dappContext,
   silent = false,
-}: DappConnectCompletionOptions): Promise<void> {
+}: DappConnectCompletionOptions): Promise<boolean> {
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {
     if (!silent) recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(target, ids, result.error)
-    return
+    return false
   }
 
   // A silent connect never grants. It re-checks the permission after the
@@ -386,7 +394,7 @@ async function completeDappConnect({
   if (silent) {
     if (!(await hasDappPermission(dappContext.origin, chain))) {
       declineSilentConnect(target, ids, dappContext, 'site not connected')
-      return
+      return true
     }
   } else {
     const returning = await hasDappPermission(dappContext.origin, chain)
@@ -405,6 +413,7 @@ async function completeDappConnect({
     address: result.account.address,
     publicKey: result.account.publicKey,
   })
+  return true
 }
 
 // If the tab already has a valid JWT, sends auth_success immediately without
@@ -464,19 +473,6 @@ async function ensureNonce(
   return nonce
 }
 
-// launchWebAuthFlow's rejection messages when the user closes or cancels
-// sign-in (Chrome, Firefox). Other rejections are failures.
-const AUTH_FLOW_CANCEL_MESSAGES = [
-  'The user did not approve access.',
-  'User cancelled or denied access.',
-]
-
-function isAuthFlowCancelled(error: unknown): boolean {
-  return (
-    error instanceof Error && AUTH_FLOW_CANCEL_MESSAGES.includes(error.message)
-  )
-}
-
 // Processes the redirect URL from browser.identity.launchWebAuthFlow: exchanges
 // the auth code for a JWT, stores it, and sends auth_success to the originating tab.
 // `error` carries a launchWebAuthFlow rejection (user-cancel, no redirect).
@@ -496,6 +492,7 @@ async function handleOAuthCallback(
     nonce,
     target,
     dappContext,
+    startedAt,
   } = ctx
   // The success path notifies the dApp via the tab; every failure path must do
   // the same, or the dApp's connect request hangs until it times out.
@@ -503,10 +500,9 @@ async function handleOAuthCallback(
 
   if (!responseUrl) {
     log.error('Auth flow returned no response', error)
-    recordSignOutcome(
-      'connect',
-      isAuthFlowCancelled(error) ? 'rejected' : 'error',
-    )
+    const cancelled = isAuthFlowCancelled(error)
+    recordSignOutcome('connect', cancelled ? 'rejected' : 'error')
+    recordLoginFailure('dapp_connect', 'idp', cancelled ? 'cancel' : 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -518,6 +514,7 @@ async function handleOAuthCallback(
 
   if (extractState(responseUrl) !== state) {
     recordSignOutcome('connect', 'error')
+    recordLoginFailure('dapp_connect', 'idp', 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -529,6 +526,7 @@ async function handleOAuthCallback(
   const authCode = extractAuthCode(responseUrl)
   if (!authCode) {
     recordSignOutcome('connect', 'error')
+    recordLoginFailure('dapp_connect', 'idp', 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -548,16 +546,22 @@ async function handleOAuthCallback(
     )
     await storeJwt(jwtResponse)
 
-    await completeDappConnect({
+    const connected = await completeDappConnect({
       target,
       ids,
       jwt: jwtResponse,
       chain,
       dappContext,
     })
+    if (connected) {
+      recordLoginSuccess('dapp_connect', startedAt)
+    } else {
+      recordLoginFailure('dapp_connect', 'zklogin_address', 'error')
+    }
   } catch (error) {
     log.error('Token exchange failed', error)
     recordSignOutcome('connect', 'error')
+    recordLoginFailure('dapp_connect', loginStepOf(error, 'done'), 'error')
     sendAuthErrorToTabIds(
       target,
       ids,
@@ -661,6 +665,7 @@ async function launchOAuthConnect(
     nonce,
     target,
     dappContext,
+    startedAt: Date.now(),
   }
   void browser.identity
     .launchWebAuthFlow({ url: authUrl.toString(), interactive: true })
