@@ -6,6 +6,7 @@ import {
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
 import {
+  type LoginStep,
   loginStepOf,
   recordCount,
   recordLoginFailure,
@@ -80,9 +81,10 @@ type DappAccountMetadata = {
   publicKey?: string
 }
 
+// `step` is the login step a failed lookup belongs to.
 type DappConnectAccountResult =
   | { ok: true; account: DappAccountMetadata }
-  | { ok: false; error: string }
+  | { ok: false; error: string; step: LoginStep }
 
 type ZkLoginAddressResult = Awaited<ReturnType<typeof getZkLoginAddress>>
 
@@ -310,6 +312,7 @@ async function resolveLocalnetDappConnectAccount(): Promise<DappConnectAccountRe
     return {
       ok: false,
       error: 'Could not retrieve localnet address',
+      step: 'done',
     }
   }
 
@@ -324,6 +327,7 @@ async function resolveZkLoginDappConnectAccount(
     return {
       ok: false,
       error: 'Authentication response missing account metadata.',
+      step: 'token_exchange',
     }
   }
 
@@ -350,6 +354,7 @@ function parseDappZkLoginAccount(
     return {
       ok: false,
       error: 'Could not resolve wallet account metadata.',
+      step: 'zklogin_address',
     }
   }
 
@@ -359,6 +364,7 @@ function parseDappZkLoginAccount(
     return {
       ok: false,
       error: 'Could not resolve wallet account metadata.',
+      step: 'zklogin_address',
     }
   }
 
@@ -374,7 +380,8 @@ function buildDappAccountMetadata(
   return { address, publicKey }
 }
 
-// Returns false when the account lookup failed and an error was sent.
+// Returns the login step that failed when the account lookup failed and an
+// error was sent, or null.
 async function completeDappConnect({
   target,
   ids,
@@ -382,12 +389,12 @@ async function completeDappConnect({
   chain,
   dappContext,
   silent = false,
-}: DappConnectCompletionOptions): Promise<boolean> {
+}: DappConnectCompletionOptions): Promise<LoginStep | null> {
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {
     if (!silent) recordSignOutcome('connect', 'error')
     sendAuthErrorToTabIds(target, ids, result.error)
-    return false
+    return result.step
   }
 
   // A silent connect never grants. It re-checks the permission after the
@@ -395,7 +402,7 @@ async function completeDappConnect({
   if (silent) {
     if (!(await hasDappPermission(dappContext.origin, chain))) {
       declineSilentConnect(target, ids, dappContext, 'site not connected')
-      return true
+      return null
     }
   } else {
     const returning = await hasDappPermission(dappContext.origin, chain)
@@ -414,7 +421,7 @@ async function completeDappConnect({
     address: result.account.address,
     publicKey: result.account.publicKey,
   })
-  return true
+  return null
 }
 
 // If the tab already has a valid JWT, sends auth_success immediately without
@@ -548,17 +555,17 @@ async function handleOAuthCallback(
     )
     await storeJwt(jwtResponse)
 
-    const connected = await completeDappConnect({
+    const failedStep = await completeDappConnect({
       target,
       ids,
       jwt: jwtResponse,
       chain,
       dappContext,
     })
-    if (connected) {
-      recordLoginSuccess('dapp_connect', startedAt)
+    if (failedStep) {
+      recordLoginFailure('dapp_connect', failedStep, 'error')
     } else {
-      recordLoginFailure('dapp_connect', 'zklogin_address', 'error')
+      recordLoginSuccess('dapp_connect', startedAt)
     }
   } catch (error) {
     log.error('Token exchange failed', error)

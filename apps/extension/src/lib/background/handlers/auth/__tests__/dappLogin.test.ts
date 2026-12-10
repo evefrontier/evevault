@@ -886,6 +886,21 @@ describe('handleDappLogin', () => {
       expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
     })
 
+    it('records a token response without an access token as the token exchange step', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({ id_token: 'id-token' })
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+      )
+
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'dapp_connect',
+        'token_exchange',
+        'error',
+      )
+      expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
+    })
+
     it('records a failed token exchange as an error', async () => {
       mocks.exchangeCodeForToken.mockRejectedValue(new Error('exchange failed'))
 

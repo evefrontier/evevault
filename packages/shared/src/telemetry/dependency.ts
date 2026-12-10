@@ -51,13 +51,19 @@ const FETCH_FAILURE_MESSAGES = [
 
 // grpc-web reports a status the fullnode returned, INTERNAL included, as an
 // RpcError with that code. A request that got no response becomes INTERNAL
-// with fetch's message, or CANCELLED when aborted.
-function suiRpcErrorOutcome(error: unknown): DependencyOutcome {
-  if (!(error instanceof Error) || error.name !== 'RpcError') {
+// with fetch's message, CANCELLED when aborted, or DEADLINE_EXCEEDED when it
+// timed out. Any other error was thrown before a request went out, so it is
+// not a call to the fullnode and returns null.
+function suiRpcErrorOutcome(error: unknown): DependencyOutcome | null {
+  if (!(error instanceof Error) || error.name !== 'RpcError') return null
+  const { code } = error as Error & { code?: unknown }
+  if (
+    typeof code !== 'string' ||
+    code === 'CANCELLED' ||
+    code === 'DEADLINE_EXCEEDED'
+  ) {
     return 'network_error'
   }
-  const { code } = error as Error & { code?: unknown }
-  if (typeof code !== 'string' || code === 'CANCELLED') return 'network_error'
   if (code === 'INTERNAL' && FETCH_FAILURE_MESSAGES.includes(error.message)) {
     return 'network_error'
   }
@@ -75,7 +81,8 @@ export async function timedSuiRpc<T>(call: () => Promise<T>): Promise<T> {
     recordDependency('sui_rpc', 'ok', startedAt)
     return result
   } catch (error) {
-    recordDependency('sui_rpc', suiRpcErrorOutcome(error), startedAt)
+    const outcome = suiRpcErrorOutcome(error)
+    if (outcome) recordDependency('sui_rpc', outcome, startedAt)
     throw error
   }
 }

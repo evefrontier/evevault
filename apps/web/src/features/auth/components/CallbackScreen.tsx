@@ -101,12 +101,12 @@ const completeOAuthCallback = async (
 }
 
 // Records a failed callback. The identity provider reports a user who cancels
-// or declines as `access_denied`; errors before the token exchange count as the
-// identity provider step.
+// or declines as `access_denied`. Errors outside a marked step, such as a
+// missing tenant or saving the user, count as `done`, as in the extension.
 function recordWebLoginFailure(error: unknown, idpError: string | null): void {
   recordLoginFailure(
     'web',
-    loginStepOf(error, 'idp'),
+    loginStepOf(error, 'done'),
     idpError === 'access_denied' ? 'cancel' : 'error',
   )
 }

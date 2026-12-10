@@ -351,7 +351,7 @@ async function handleSponsoredTransaction(
       },
       onAbandoned: (reason) => {
         recordSignOutcome('sign_sponsored_tx', 'abandoned')
-        if (reason === 'closed') {
+        if (reason !== 'timeout') {
           // The dApp gets an answer now instead of waiting for its own timeout.
           sendSponsoredError(
             senderTabId,

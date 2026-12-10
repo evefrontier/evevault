@@ -14,7 +14,11 @@ import {
 } from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
 import { setPendingAction } from './approvalStorage'
-import { APPROVAL_WINDOW_CLOSED_ERROR, waitForApproval } from './approvalWait'
+import {
+  APPROVAL_WINDOW_CLOSED_ERROR,
+  APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR,
+  waitForApproval,
+} from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -209,20 +213,30 @@ async function handleApprovePopup(
         return true
       },
       onAbandoned: (reason) => {
-        recordSignOutcome(signAction, 'abandoned')
-        if (reason === 'closed') {
-          // The dApp gets an answer now instead of waiting for its own timeout.
-          sendApprovalError(
-            { error: APPROVAL_WINDOW_CLOSED_ERROR },
-            isSignAndExecute,
-            senderTabId,
-            action,
-            message.id,
-          )
-          log.info('Approval window closed without an answer', { action })
-        } else {
+        if (reason === 'timeout') {
+          recordSignOutcome(signAction, 'abandoned')
           log.warn('Transaction approval timed out', { action, senderTabId })
+          return
         }
+        // The user approved before closing; the transaction may still land.
+        const submitting = reason === 'closed_while_submitting'
+        recordSignOutcome(signAction, submitting ? 'approved' : 'abandoned')
+        // The dApp gets an answer now instead of waiting for its own timeout.
+        sendApprovalError(
+          {
+            error: submitting
+              ? APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR
+              : APPROVAL_WINDOW_CLOSED_ERROR,
+          },
+          isSignAndExecute,
+          senderTabId,
+          action,
+          message.id,
+        )
+        log.info('Approval window closed before the result was stored', {
+          action,
+          reason,
+        })
       },
     })
 

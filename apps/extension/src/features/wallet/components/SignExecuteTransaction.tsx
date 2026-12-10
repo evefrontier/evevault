@@ -16,6 +16,9 @@ function SignAndExecuteTransaction() {
     <SignTransactionFlow
       title="Sign and Execute Transaction"
       onSign={async ({ bytes, signature, txb }, storeResult) => {
+        // Lets the background tell a window closed mid-submission from one
+        // closed without an answer.
+        await storeResult({ status: 'submitting' })
         const submittedAt = Date.now()
         const execResult = await timedSuiRpc(() =>
           suiClient.executeTransaction({

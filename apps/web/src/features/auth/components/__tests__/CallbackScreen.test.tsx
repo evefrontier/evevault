@@ -125,6 +125,7 @@ describe('CallbackScreen login telemetry', () => {
       'zklogin_address',
       () => mocks.getZkLoginAddress.mockRejectedValue(new Error('401')),
     ],
+    ['done', () => mocks.storeUser.mockRejectedValue(new Error('quota'))],
   ])('records a failure at %s', async (step, arrange) => {
     arrange()
 

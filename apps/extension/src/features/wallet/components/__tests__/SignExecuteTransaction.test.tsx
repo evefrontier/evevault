@@ -234,6 +234,11 @@ describe('SignAndExecuteTransaction', () => {
         effects: 'effects123',
       })
     })
+    // The submitting marker is stored before the transaction is sent.
+    expect(storeResult).toHaveBeenNthCalledWith(1, { status: 'submitting' })
+    expect(storeResult.mock.invocationCallOrder[0]).toBeLessThan(
+      execSuiClient.executeTransaction.mock.invocationCallOrder[0],
+    )
   })
 
   it('sets error when storeResult returns false', async () => {

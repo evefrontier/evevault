@@ -6,8 +6,24 @@ import { APPROVAL_TIMEOUT_MS, clearApprovalStateFor } from './approvalStorage'
 export const APPROVAL_WINDOW_CLOSED_ERROR =
   'The approval window was closed without a response'
 
-/** Why a request ended without an answer from the popup. */
-export type ApprovalAbandonReason = 'timeout' | 'closed'
+/**
+ * Sent to the dApp when the window closed while the popup was submitting the
+ * approved transaction, which may still execute.
+ */
+export const APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR =
+  'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.'
+
+/**
+ * Why a request ended without a final answer from the popup:
+ * - `timeout`: no answer within APPROVAL_TIMEOUT_MS
+ * - `closed`: the window closed without an answer
+ * - `closed_while_submitting`: the window closed after the user approved,
+ *   while the popup was submitting the transaction
+ */
+export type ApprovalAbandonReason =
+  | 'timeout'
+  | 'closed'
+  | 'closed_while_submitting'
 
 type StorageChanges = { [key: string]: Browser.storage.StorageChange }
 
@@ -84,7 +100,11 @@ export function waitForApproval({
       .get('transactionResult')
       .catch(() => ({}) as Record<string, unknown>)
       .then(({ transactionResult }) => {
-        if (!handleResult(transactionResult)) abandon('closed')
+        if (handleResult(transactionResult)) return
+        const submitting =
+          isResultForRequest(transactionResult, windowId, requestId) &&
+          transactionResult.status === 'submitting'
+        abandon(submitting ? 'closed_while_submitting' : 'closed')
       })
   }
 

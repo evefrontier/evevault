@@ -855,6 +855,51 @@ describe('handleApprovePopup', () => {
       )
     })
 
+    it('tells the dApp the transaction may still execute when closed mid-submission', async () => {
+      await getWrappedListener(
+        {
+          id: 'req-submit',
+          action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
+        },
+        { tab: { id: 7 } },
+      )
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+        transactionResult: { ...MATCHING_BINDING, status: 'submitting' },
+      })
+
+      await closeWindow(99)
+
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+          type: 'sign_and_execute_transaction_error',
+          error:
+            'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.',
+          id: 'req-submit',
+        }),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_exec_tx', outcome: 'approved' },
+      )
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        expect.objectContaining({ outcome: 'abandoned' }),
+      )
+    })
+
+    it('keeps waiting while the popup is submitting', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION },
+        { tab: { id: 7 } },
+      )
+
+      fireResult(wrapped, { status: 'submitting' })
+
+      expect(windowListeners).toHaveLength(1)
+      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+    })
+
     it('ignores other windows closing', async () => {
       await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },

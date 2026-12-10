@@ -136,7 +136,7 @@ describe('timedSuiRpc', () => {
       'an aborted request',
       rpcError('CANCELLED', 'The user aborted a request.'),
     ],
-    ['any other error', new Error('boom')],
+    ['a timed-out request', rpcError('DEADLINE_EXCEEDED')],
   ])('records %s as network_error', async (_label, error) => {
     await expect(
       timedSuiRpc(async () => {
@@ -146,5 +146,16 @@ describe('timedSuiRpc', () => {
     expect(recorded().map((obs) => obs.l)).toEqual([
       { dependency: 'sui_rpc', outcome: 'network_error' },
     ])
+  })
+
+  it('records nothing for an error thrown before the request', async () => {
+    const error = new Error('could not build the request')
+
+    await expect(
+      timedSuiRpc(async () => {
+        throw error
+      }),
+    ).rejects.toBe(error)
+    expect(recorded()).toEqual([])
   })
 })

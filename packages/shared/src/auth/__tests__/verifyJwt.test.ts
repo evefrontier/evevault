@@ -13,6 +13,12 @@ vi.mock('#/utils/tenantConfig', () => ({
   getTenantConfig: vi.fn(),
 }))
 
+const { mockRecordCount } = vi.hoisted(() => ({ mockRecordCount: vi.fn() }))
+vi.mock('#/telemetry/record', () => ({
+  recordCount: mockRecordCount,
+  recordDuration: vi.fn(),
+}))
+
 import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { getTenantConfig } from '#/utils/tenantConfig'
 
@@ -108,6 +114,25 @@ describe('verifyIdTokenForTenant', () => {
     const token = await signToken()
     const payload = await verifyIdTokenForTenant(token, 'stillness' as never)
     expect(payload.sub).toBe('user-1')
+  })
+
+  it('times the discovery and signing-key requests as auth_provider', async () => {
+    mockRecordCount.mockClear()
+    const token = await signToken()
+
+    await verifyIdTokenForTenant(token, 'stillness' as never)
+
+    expect(mockRecordCount).toHaveBeenCalledTimes(2)
+    expect(mockRecordCount).toHaveBeenCalledWith(
+      'vault_dependency_requests_total',
+      { dependency: 'auth_provider', outcome: 'ok' },
+    )
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual(
+      expect.arrayContaining([
+        `${SERVER_URL}/.well-known/openid-configuration`,
+        `${SERVER_URL}/.well-known/jwks.json`,
+      ]),
+    )
   })
 
   it('accepts a token whose iss omits the scheme present in serverUrl (real FusionAuth behavior)', async () => {

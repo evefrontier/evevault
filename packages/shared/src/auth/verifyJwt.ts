@@ -1,5 +1,10 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
-import { createRemoteJWKSet, type JWTPayload, jwtVerify } from 'jose'
+import {
+  createRemoteJWKSet,
+  customFetch,
+  type JWTPayload,
+  jwtVerify,
+} from 'jose'
 import { timedFetch } from '#/telemetry/dependency'
 import { getTenantConfig } from '#/utils/tenantConfig'
 
@@ -16,7 +21,10 @@ function getJwksForServer(
   const normalized = serverUrl.replace(/\/$/, '')
   let jwks = jwksCache.get(normalized)
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(`${normalized}/.well-known/jwks.json`))
+    jwks = createRemoteJWKSet(new URL(`${normalized}/.well-known/jwks.json`), {
+      [customFetch]: (url, options) =>
+        timedFetch('auth_provider', url, options),
+    })
     jwksCache.set(normalized, jwks)
   }
   return jwks
