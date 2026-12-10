@@ -11,6 +11,7 @@ const TEST_REQUEST_ID = '11111111-1111-1111-1111-111111111111'
 type StorageListener = (changes: {
   [key: string]: Browser.storage.StorageChange
 }) => void
+type WindowRemovedListener = (windowId: number) => void
 
 // windowId 99 (from mockOpenPopupWindow) + the minted requestId are bind a
 // result to its request. They're identical across every positive test;
@@ -66,8 +67,20 @@ vi.mock('@evevault/shared/utils', async (importOriginal) => {
 function installBrowserMock(
   storageListeners: StorageListener[],
   sendMessageImpl?: typeof browser.tabs.sendMessage,
+  windowListeners: WindowRemovedListener[] = [],
 ) {
   vi.stubGlobal('browser', {
+    windows: {
+      onRemoved: {
+        addListener: vi.fn((fn: WindowRemovedListener) => {
+          windowListeners.push(fn)
+        }),
+        removeListener: vi.fn((fn: WindowRemovedListener) => {
+          const index = windowListeners.indexOf(fn)
+          if (index >= 0) windowListeners.splice(index, 1)
+        }),
+      },
+    },
     storage: {
       local: {
         set: vi.fn(async () => undefined),
@@ -89,16 +102,18 @@ function installBrowserMock(
 
 describe('handleApprovePopup', () => {
   let storageListeners: StorageListener[]
+  let windowListeners: WindowRemovedListener[]
 
   beforeEach(() => {
     storageListeners = []
+    windowListeners = []
     mockOpenPopupWindow.mockResolvedValue(99)
     mockRequireDappPermission.mockResolvedValue({
       allowed: true,
       context: { origin: 'https://example.test' },
     })
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(TEST_REQUEST_ID)
-    installBrowserMock(storageListeners)
+    installBrowserMock(storageListeners, undefined, windowListeners)
   })
 
   afterEach(() => {
@@ -763,6 +778,154 @@ describe('handleApprovePopup', () => {
         'Transaction approval timed out',
         expect.anything(),
       )
+    })
+  })
+
+  describe('approval window closed', () => {
+    const closeWindow = async (windowId: number) => {
+      for (const listener of [...windowListeners]) listener(windowId)
+      await vi.waitFor(() =>
+        expect(browser.storage.local.get).toHaveBeenCalled(),
+      )
+      await Promise.resolve()
+    }
+
+    it('records abandoned once and answers the dApp straight away', async () => {
+      vi.useFakeTimers()
+      await getWrappedListener(
+        {
+          id: 'req-close',
+          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+        },
+        { tab: { id: 7 } },
+      )
+
+      await closeWindow(99)
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+          type: 'sign_transaction_error',
+          error: 'The approval window was closed without a response',
+          id: 'req-close',
+        }),
+      )
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+
+      expect(
+        mockRecordCount.mock.calls.filter(
+          ([name, labels]) =>
+            name === 'vault_sign_requests_total' &&
+            labels.outcome === 'abandoned',
+        ),
+      ).toHaveLength(1)
+      expect(browser.storage.local.remove).toHaveBeenCalled()
+      expect(windowListeners).toHaveLength(0)
+    })
+
+    it('uses a result the popup stored just before closing', async () => {
+      await getWrappedListener(
+        { id: 'req-race', action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 7 } },
+      )
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+        transactionResult: {
+          ...MATCHING_BINDING,
+          status: 'signed',
+          bytes: 'b',
+          signature: 's',
+        },
+      })
+
+      await closeWindow(99)
+
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+          type: 'sign_success',
+          bytes: 'b',
+          signature: 's',
+          id: 'req-race',
+        }),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'approved' },
+      )
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_tx', outcome: 'abandoned' },
+      )
+    })
+
+    it('tells the dApp the transaction may still execute when closed mid-submission', async () => {
+      await getWrappedListener(
+        {
+          id: 'req-submit',
+          action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
+        },
+        { tab: { id: 7 } },
+      )
+      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+        transactionResult: { ...MATCHING_BINDING, status: 'submitting' },
+      })
+
+      await closeWindow(99)
+
+      await vi.waitFor(() =>
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
+          type: 'sign_and_execute_transaction_error',
+          error:
+            'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.',
+          id: 'req-submit',
+        }),
+      )
+      expect(mockRecordCount).toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        { action: 'sign_exec_tx', outcome: 'approved' },
+      )
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        expect.objectContaining({ outcome: 'abandoned' }),
+      )
+    })
+
+    it('keeps waiting while the popup is submitting', async () => {
+      vi.useFakeTimers()
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION },
+        { tab: { id: 7 } },
+      )
+
+      fireResult(wrapped, { status: 'submitting' })
+
+      expect(windowListeners).toHaveLength(1)
+      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+    })
+
+    it('ignores other windows closing', async () => {
+      await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 7 } },
+      )
+
+      for (const listener of [...windowListeners]) listener(12)
+      await Promise.resolve()
+
+      expect(browser.storage.local.get).not.toHaveBeenCalled()
+      expect(mockRecordCount).not.toHaveBeenCalledWith(
+        'vault_sign_requests_total',
+        expect.objectContaining({ outcome: 'abandoned' }),
+      )
+      expect(windowListeners).toHaveLength(1)
+    })
+
+    it('stops watching the window once the popup answers', async () => {
+      const wrapped = await getWrappedListener(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 7 } },
+      )
+
+      fireResult(wrapped, { status: 'rejected', error: 'no' })
+
+      expect(windowListeners).toHaveLength(0)
     })
   })
 

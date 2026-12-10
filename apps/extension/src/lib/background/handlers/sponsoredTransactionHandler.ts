@@ -27,7 +27,7 @@ import {
 } from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
-import { type Browser, browser } from 'wxt/browser'
+import type { Browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import {
@@ -35,11 +35,8 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
-import {
-  APPROVAL_TIMEOUT_MS,
-  clearApprovalStateFor,
-  setPendingAction,
-} from './approvalStorage'
+import { setPendingAction } from './approvalStorage'
+import { APPROVAL_WINDOW_CLOSED_ERROR, waitForApproval } from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -310,81 +307,63 @@ async function handleSponsoredTransaction(
 
     await setPendingAction(pendingAction)
 
-    let timeoutId: ReturnType<typeof setTimeout>
-    let registeredListener: (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => void
+    waitForApproval({
+      windowId,
+      requestId,
+      onResult: (popupResult) => {
+        // Untyped storage; describe the popup result fields this reads.
+        const result = popupResult as {
+          status?: string
+          zkSignature?: string | null
+          preparationId?: string | null
+          error?: string
+        }
 
-    const detachSponsoredListener = () => {
-      clearTimeout(timeoutId)
-      browser.storage.onChanged.removeListener(registeredListener)
-    }
+        const outcome = signOutcomeFor(result.status)
+        if (outcome) recordSignOutcome('sign_sponsored_tx', outcome)
 
-    const coreListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      // newValue is untyped storage; describe the popup result shape this
-      // listener reads so field access stays checked.
-      const result = changes.transactionResult?.newValue as
-        | {
-            windowId?: number
-            requestId?: string
-            status?: string
-            zkSignature?: string | null
-            preparationId?: string | null
-            error?: string
-          }
-        | undefined
-      if (
-        !result ||
-        result.windowId !== windowId ||
-        result.requestId !== requestId
-      )
-        return
-
-      detachSponsoredListener()
-      void clearApprovalStateFor(requestId)
-
-      const outcome = signOutcomeFor(result.status)
-      if (outcome) recordSignOutcome('sign_sponsored_tx', outcome)
-
-      if (
-        result.status === 'signed' &&
-        result.zkSignature != null &&
-        result.preparationId != null &&
-        senderTabId != null
-      ) {
-        void executeSponsoredTx({
-          apiBaseUrl,
-          tenant,
-          idToken: jwt.id_token,
-          preparationId: result.preparationId,
-          zkSignature: result.zkSignature,
-          senderTabId,
-          messageId: message.id,
-        })
-      } else if (
-        (result.status === 'error' || result.status === 'rejected') &&
-        senderTabId != null
-      ) {
-        sendSponsoredError(
-          senderTabId,
-          message.id,
-          result.error ?? 'Transaction rejected or failed',
-        )
-      }
-    }
-
-    registeredListener = coreListener
-
-    timeoutId = setTimeout(() => {
-      detachSponsoredListener()
-      void clearApprovalStateFor(requestId)
-      recordSignOutcome('sign_sponsored_tx', 'abandoned')
-      log.warn('Sponsored transaction approval timed out', { senderTabId })
-    }, APPROVAL_TIMEOUT_MS)
-
-    browser.storage.onChanged.addListener(registeredListener)
+        if (
+          result.status === 'signed' &&
+          result.zkSignature != null &&
+          result.preparationId != null &&
+          senderTabId != null
+        ) {
+          void executeSponsoredTx({
+            apiBaseUrl,
+            tenant,
+            idToken: jwt.id_token,
+            preparationId: result.preparationId,
+            zkSignature: result.zkSignature,
+            senderTabId,
+            messageId: message.id,
+          })
+        } else if (
+          (result.status === 'error' || result.status === 'rejected') &&
+          senderTabId != null
+        ) {
+          sendSponsoredError(
+            senderTabId,
+            message.id,
+            result.error ?? 'Transaction rejected or failed',
+          )
+        }
+        return true
+      },
+      onAbandoned: (reason) => {
+        recordSignOutcome('sign_sponsored_tx', 'abandoned')
+        if (reason !== 'timeout') {
+          // The dApp gets an answer now instead of waiting for its own timeout.
+          sendSponsoredError(
+            senderTabId,
+            message.id,
+            APPROVAL_WINDOW_CLOSED_ERROR,
+          )
+          log.info('Sponsored approval window closed without an answer')
+        } else {
+          log.warn('Sponsored transaction approval timed out', { senderTabId })
+        }
+      },
+    })
 
     return true
   } catch (error) {

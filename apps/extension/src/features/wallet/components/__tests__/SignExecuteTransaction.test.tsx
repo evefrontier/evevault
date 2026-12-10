@@ -7,17 +7,20 @@ const {
   mockAddressAliasModule,
   mockRecordCount,
   mockRecordDuration,
+  mockTimedSuiRpc,
 } = vi.hoisted(() => ({
   mockUseTransactionSigning: vi.fn(),
   mockUseWalletSigningContext: vi.fn(),
   mockAddressAliasModule: '0xaddress_alias_module',
   mockRecordCount: vi.fn(),
   mockRecordDuration: vi.fn(),
+  mockTimedSuiRpc: vi.fn(<T,>(call: () => Promise<T>) => call()),
 }))
 
 vi.mock('@evevault/shared/telemetry', () => ({
   recordCount: mockRecordCount,
   recordDuration: mockRecordDuration,
+  timedSuiRpc: mockTimedSuiRpc,
 }))
 
 vi.mock('@/features/wallet/hooks', () => ({
@@ -231,6 +234,11 @@ describe('SignAndExecuteTransaction', () => {
         effects: 'effects123',
       })
     })
+    // The submitting marker is stored before the transaction is sent.
+    expect(storeResult).toHaveBeenNthCalledWith(1, { status: 'submitting' })
+    expect(storeResult.mock.invocationCallOrder[0]).toBeLessThan(
+      execSuiClient.executeTransaction.mock.invocationCallOrder[0],
+    )
   })
 
   it('sets error when storeResult returns false', async () => {
@@ -290,6 +298,7 @@ describe('SignAndExecuteTransaction', () => {
       )
 
       await onSign(signed)
+      expect(mockTimedSuiRpc).toHaveBeenCalledTimes(1)
       expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
         source: 'dapp',
         outcome: 'success',

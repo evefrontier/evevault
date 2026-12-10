@@ -1,5 +1,6 @@
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import type { SuiChain } from '@mysten/wallet-standard'
+import { timedSuiRpc } from '#/telemetry/dependency'
 import { recordCount, recordDuration } from '#/telemetry/record'
 import { createLogger } from '#/utils/logger'
 import { withZkLoginEpochRetry } from './zkEpochRetry'
@@ -34,7 +35,7 @@ type SignTransactionFn = (
  * reports it as failed, or when a successful response is missing a digest
  * (this is never retried).
  *
- * Records submission telemetry unless `recordTelemetry` is false.
+ * Records submission and Sui RPC telemetry unless `recordTelemetry` is false.
  */
 export const signAndExecuteTransaction = async ({
   chain,
@@ -65,10 +66,12 @@ export const signAndExecuteTransaction = async ({
       })
 
       submittedAt = Date.now()
-      const result = await suiClient.core.executeTransaction({
-        transaction: txBytes,
-        signatures: [signature],
-      })
+      const execute = () =>
+        suiClient.core.executeTransaction({
+          transaction: txBytes,
+          signatures: [signature],
+        })
+      const result = await (recordTelemetry ? timedSuiRpc(execute) : execute())
 
       // @mysten/sui 2.x: discriminated union Transaction | FailedTransaction
       if ('$kind' in result && result.$kind === 'FailedTransaction') {

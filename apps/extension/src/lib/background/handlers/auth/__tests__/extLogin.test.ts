@@ -55,6 +55,9 @@ const { mocks, logger } = vi.hoisted(() => {
       checkKeeperUnlocked: vi.fn(),
       getEphemeralKeyPairSecretKeyFromStorage: vi.fn(),
       setPendingAuthAfterUnlock: vi.fn(),
+      isAuthFlowCancelled: vi.fn(),
+      recordLoginSuccess: vi.fn(),
+      recordLoginFailure: vi.fn(),
     },
   }
 })
@@ -66,6 +69,16 @@ vi.mock('@evevault/shared', () => ({
 vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
 }))
+
+vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@evevault/shared/telemetry')>()
+  return {
+    loginStepOf: actual.loginStepOf,
+    recordLoginSuccess: mocks.recordLoginSuccess,
+    recordLoginFailure: mocks.recordLoginFailure,
+  }
+})
 
 vi.mock('@evevault/shared/stores', () => ({
   getCurrentTenantId: mocks.getCurrentTenantId,
@@ -95,6 +108,9 @@ vi.mock('../authHelpers', () => ({
   extractState: (url: string) => new URL(url).searchParams.get('state'),
   getCurrentChain: mocks.getCurrentChain,
   getCurrentChainFromStorage: mocks.getCurrentChainFromStorage,
+  isAuthAccessDenied: (url: string) =>
+    new URL(url).searchParams.get('error') === 'access_denied',
+  isAuthFlowCancelled: mocks.isAuthFlowCancelled,
   sendAuthError: mocks.sendAuthError,
   sendExtensionAuthSuccess: mocks.sendExtensionAuthSuccess,
 }))
@@ -330,6 +346,11 @@ describe('handleExtLogin', () => {
       { id_token: 'id-token' },
       'sui:testnet',
     )
+    expect(mocks.recordLoginSuccess).toHaveBeenCalledWith(
+      'ext_popup',
+      expect.any(Number),
+    )
+    expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
   })
 
   it('initializes device data when the current chain has no nonce yet', async () => {
@@ -376,6 +397,11 @@ describe('handleExtLogin', () => {
     })
     expect(mockStoreJwt).not.toHaveBeenCalled()
     expect(mockSendExtensionAuthSuccess).not.toHaveBeenCalled()
+    expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+      'ext_popup',
+      'done',
+      'error',
+    )
   })
 
   it('sends auth error when launchWebAuthFlow rejects', async () => {
@@ -401,6 +427,41 @@ describe('handleExtLogin', () => {
     await vi.waitFor(() => {
       expect(mockSendAuthError).toHaveBeenCalledWith('message-id', rejection)
     })
+    expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+      'ext_popup',
+      'idp',
+      'error',
+    )
+  })
+
+  it('records a cancelled sign-in as a cancel at the identity provider', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+    mocks.isAuthFlowCancelled.mockReturnValue(true)
+    vi.stubGlobal('browser', {
+      runtime: {},
+      identity: {
+        getRedirectURL: vi.fn(() => 'https://extension.example/callback'),
+        launchWebAuthFlow: vi.fn(async () => {
+          throw new Error('The user did not approve access.')
+        }),
+      },
+    } as unknown as typeof browser)
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() => {
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'ext_popup',
+        'idp',
+        'cancel',
+      )
+    })
+    expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
   })
 
   it('sends auth error when OAuth response URL is missing', async () => {
@@ -419,6 +480,11 @@ describe('handleExtLogin', () => {
         message: 'No response URL received',
       })
     })
+    expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+      'ext_popup',
+      'idp',
+      'error',
+    )
   })
 
   it('sends auth error when no auth code is found in the response URL', async () => {
@@ -438,6 +504,34 @@ describe('handleExtLogin', () => {
       })
     })
     expect(mockExchangeCodeForToken).not.toHaveBeenCalled()
+    expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+      'ext_popup',
+      'idp',
+      'error',
+    )
+  })
+
+  it('records a cancel when the user declines at the sign-in page', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+    mocks.extractAuthCode.mockReturnValue(null)
+    installChromeIdentityMock(
+      'https://extension.example/callback?error=access_denied&state=test-state',
+    )
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() =>
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'ext_popup',
+        'idp',
+        'cancel',
+      ),
+    )
   })
 
   it('sends auth error when token exchange throws', async () => {
@@ -458,6 +552,31 @@ describe('handleExtLogin', () => {
       )
     })
     expect(mockStoreJwt).not.toHaveBeenCalled()
+  })
+
+  it('records the step a failed token exchange stopped at', async () => {
+    const { tagLoginStep } = await vi.importActual<
+      typeof import('@evevault/shared/telemetry')
+    >('@evevault/shared/telemetry')
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+    mockExchangeCodeForToken.mockRejectedValue(
+      tagLoginStep(new Error('token request failed'), 'token_exchange'),
+    )
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() => {
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'ext_popup',
+        'token_exchange',
+        'error',
+      )
+    })
   })
 
   it('sends auth error when nonce initialization fails', async () => {

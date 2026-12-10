@@ -24,6 +24,8 @@ export type PopupResultPayload =
     }
   | { status: 'error'; error: string }
   | { status: 'rejected'; error: string }
+  // Interim: the popup is submitting the signed transaction itself.
+  | { status: 'submitting' }
 
 /** Resolves true when the result was written, false when it was refused. */
 export type StoreResult = (result: PopupResultPayload) => Promise<boolean>

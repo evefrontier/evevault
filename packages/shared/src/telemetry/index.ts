@@ -12,6 +12,18 @@ export {
   getTelemetryVersion,
   setTelemetryContext,
 } from './context'
+export { type Dependency, timedFetch, timedSuiRpc } from './dependency'
+export {
+  type LoginFlow,
+  type LoginStep,
+  loginStepOf,
+  markWebLoginStarted,
+  recordLoginFailure,
+  recordLoginSuccess,
+  tagLoginStep,
+  takeWebLoginStartedAt,
+  withLoginStep,
+} from './login'
 export * from './metrics'
 export {
   recordCount,

@@ -54,6 +54,22 @@ describe('signAndExecuteTransaction telemetry', () => {
     )
   })
 
+  it('times the Sui RPC call', async () => {
+    await run(async () => ({
+      $kind: 'Transaction',
+      Transaction: { digest: '0xd' },
+    }))
+    expect(mockRecordCount).toHaveBeenCalledWith(
+      'vault_dependency_requests_total',
+      { dependency: 'sui_rpc', outcome: 'ok' },
+    )
+    expect(mockRecordDuration).toHaveBeenCalledWith(
+      'vault_dependency_seconds',
+      { dependency: 'sui_rpc' },
+      expect.any(Number),
+    )
+  })
+
   it('records an on-chain failure', async () => {
     await expect(
       run(async () => ({ $kind: 'FailedTransaction', FailedTransaction: {} })),

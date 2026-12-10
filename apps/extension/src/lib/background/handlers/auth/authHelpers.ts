@@ -77,6 +77,27 @@ export async function getCurrentChainFromStorage(): Promise<SuiChain> {
   return fallbackChain
 }
 
+// launchWebAuthFlow's rejection messages when the user closes or cancels
+// sign-in (Chrome, Firefox). Other rejections are failures.
+const AUTH_FLOW_CANCEL_MESSAGES = [
+  'The user did not approve access.',
+  'User cancelled or denied access.',
+]
+
+export function isAuthFlowCancelled(error: unknown): boolean {
+  return (
+    error instanceof Error && AUTH_FLOW_CANCEL_MESSAGES.includes(error.message)
+  )
+}
+
+/**
+ * True when the identity provider redirected back with `error=access_denied`,
+ * meaning the user cancelled or declined sign-in there.
+ */
+export function isAuthAccessDenied(responseUrl: string): boolean {
+  return new URL(responseUrl).searchParams.get('error') === 'access_denied'
+}
+
 export function extractAuthCode(responseUrl: string): string | null {
   return new URL(responseUrl).searchParams.get('code')
 }

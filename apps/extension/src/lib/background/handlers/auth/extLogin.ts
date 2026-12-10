@@ -5,6 +5,12 @@ import {
   isAvailableTenantId,
   useDeviceStore,
 } from '@evevault/shared/stores'
+import {
+  type LoginStep,
+  loginStepOf,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519'
 import { type Browser, browser } from 'wxt/browser'
@@ -17,6 +23,8 @@ import {
   extractState,
   getCurrentChain,
   getCurrentChainFromStorage,
+  isAuthAccessDenied,
+  isAuthFlowCancelled,
   sendAuthError,
   sendExtensionAuthSuccess,
 } from './authHelpers'
@@ -272,6 +280,7 @@ async function handleOAuthResponse({
   nonce,
   currentChain,
   tenantId,
+  startedAt,
 }: {
   id: string
   responseUrl: string | undefined
@@ -280,21 +289,35 @@ async function handleOAuthResponse({
   nonce: string
   currentChain: StoredChain
   tenantId: TenantId
+  startedAt: number
 }) {
+  const fail = (
+    step: LoginStep,
+    error: unknown,
+    outcome: 'cancel' | 'error' = 'error',
+  ) => {
+    recordLoginFailure('ext_popup', step, outcome)
+    sendAuthError(id, error)
+  }
+
   if (!responseUrl) {
-    sendAuthError(id, { message: 'No response URL received' })
+    fail('idp', { message: 'No response URL received' })
     return
   }
 
   if (extractState(responseUrl) !== state) {
-    sendAuthError(id, { message: 'Invalid OAuth response (state mismatch)' })
+    fail('idp', { message: 'Invalid OAuth response (state mismatch)' })
     return
   }
 
   try {
     const authCode = extractAuthCode(responseUrl)
     if (!authCode) {
-      sendAuthError(id, { message: 'No authorization code received' })
+      fail(
+        'idp',
+        { message: 'No authorization code received' },
+        isAuthAccessDenied(responseUrl) ? 'cancel' : 'error',
+      )
       return
     }
 
@@ -311,7 +334,7 @@ async function handleOAuthResponse({
         chainAtOAuthStart: currentChain,
         chainAfterOAuth,
       })
-      sendAuthError(id, {
+      fail('done', {
         message:
           'Network was switched during login. Please try logging in again.',
       })
@@ -323,9 +346,10 @@ async function handleOAuthResponse({
       hasJwt: !!jwtResponse.id_token,
     })
     await storeJwt(jwtResponse, currentChain)
+    recordLoginSuccess('ext_popup', startedAt)
     sendExtensionAuthSuccess(id, jwtResponse)
   } catch (error) {
-    sendAuthError(id, error)
+    fail(loginStepOf(error, 'done'), error)
   }
 }
 
@@ -350,6 +374,7 @@ function launchOAuthLogin({
   currentChain: StoredChain
   tenantId: TenantId
 }) {
+  const startedAt = Date.now()
   browser.identity
     .launchWebAuthFlow({ url: authUrl.toString(), interactive: true })
     .then((responseUrl) => {
@@ -361,9 +386,15 @@ function launchOAuthLogin({
         nonce,
         currentChain,
         tenantId,
+        startedAt,
       })
     })
     .catch((error) => {
+      recordLoginFailure(
+        'ext_popup',
+        'idp',
+        isAuthFlowCancelled(error) ? 'cancel' : 'error',
+      )
       sendAuthError(id, error)
     })
 }

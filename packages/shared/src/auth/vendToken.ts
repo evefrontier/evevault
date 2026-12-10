@@ -1,4 +1,5 @@
 import { getTelemetryRequestHeaders } from '#/telemetry/context'
+import { timedFetch } from '#/telemetry/dependency'
 import type { JwtResponse, OAuthTokenResponse } from '#/types/authTypes'
 import { getApiContext } from './getApiContext'
 
@@ -15,7 +16,7 @@ export const vendJwt = async (
     nonce: deviceParams.nonce,
   }
 
-  const response = await fetch(vendUrl, {
+  const response = await timedFetch('vault_api', vendUrl, {
     method: 'POST',
     headers: {
       ...getTelemetryRequestHeaders(),

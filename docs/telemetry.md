@@ -51,16 +51,14 @@ These headers are not sent while statistics are off.
 
 Requests go to `https://api.<tier>.pub.evefrontier.com/vault/telemetry`, where `<tier>` is the selected server's tier. They are sent without cookies or authorization headers. As with any web request, the server sees your IP address. The collector does not store it or attach it to the statistics, but the infrastructure in front of the API, such as load balancers, may keep standard access logs as it does for every API request.
 
-Metrics marked *not yet recorded* are part of the catalog but are not sent by this version.
-
 ### Counters
 
 | Metric | Labels |
 | --- | --- |
-| `vault_sign_requests_total` | `action`: `connect`, `sign_tx`, `sign_exec_tx`, `sign_sponsored_tx`, `sign_message`<br>`outcome`: `approved`, `rejected`, `error`, `abandoned`, `no_permission` |
+| `vault_sign_requests_total` | `action`: `connect`, `sign_tx`, `sign_exec_tx`, `sign_sponsored_tx`, `sign_message`<br>`outcome`: `approved`, `rejected`, `error`, `abandoned`, `no_permission`<br>`abandoned`: the approval window was closed, or left unanswered for 10 minutes. A window closed while it was submitting an approved transaction counts as `approved`. |
 | `vault_tx_submit_total` | `source`: `dapp`, `wallet`, `sponsored`<br>`outcome`: `success`, `onchain_failure`, `rpc_error` |
-| `vault_login_total` (*not yet recorded*) | `flow`: `ext_popup`, `dapp_connect`, `web`<br>`step`: `idp`, `token_exchange`, `jwt_verify`, `zklogin_address`, `done`<br>`outcome`: `success`, `cancel`, `error` |
-| `vault_dependency_requests_total` (*not yet recorded*) | `dependency`: `sui_rpc`, `auth_provider`, `vault_api`<br>`outcome`: `ok`, `http_error`, `network_error` |
+| `vault_login_total` | `flow`: `ext_popup`, `dapp_connect`, `web`<br>`step`: `idp`, `token_exchange`, `jwt_verify`, `zklogin_address`, `done`<br>`outcome`: `success`, `cancel`, `error`<br>A failed sign-in records the step it stopped at; `done` with `success` is a completed sign-in. For `web` and `dapp_connect` that includes looking up the zkLogin address. For `ext_popup` it means the sign-in token is stored: the extension looks up the address afterwards, the next time the popup opens, so this flow never records `zklogin_address`. |
+| `vault_dependency_requests_total` | `dependency`: `sui_rpc` (submitting transactions), `auth_provider` (sign-in service; on the web, only requests the Vault makes itself, not those of the sign-in library), `vault_api` (EVE Frontier API: zkLogin address, sign-in token and proof)<br>`outcome`: `ok`, `http_error` (an error response), `network_error` (no response)<br>Only the dependency's name is sent, never the address or request. |
 | `vault_connect_requests_total` | `origin`: `first_time`, `returning` (whether the dApp was connected before; the dApp itself is not sent) |
 
 ### Durations
@@ -70,8 +68,8 @@ Durations are rounded to 10 ms and capped at 10 minutes.
 | Metric | Labels |
 | --- | --- |
 | `vault_tx_confirm_seconds` | `source` (as above). Time from submitting a signed transaction to its confirmation; the time spent reviewing and signing is not included. |
-| `vault_login_seconds` (*not yet recorded*) | `flow` (as above) |
-| `vault_dependency_seconds` (*not yet recorded*) | `dependency` (as above) |
+| `vault_login_seconds` | `flow` (as above). Time from starting sign-in to being signed in, including the time spent on the sign-in page. Recorded for completed sign-ins only. |
+| `vault_dependency_seconds` | `dependency` (as above). Time until the service responds. Not recorded when there is no response. |
 
 ## Source
 

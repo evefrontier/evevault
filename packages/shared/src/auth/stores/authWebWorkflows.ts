@@ -5,6 +5,11 @@ import { resolveExpiresAt } from '#/auth/utils/authStoreUtils'
 import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { useDeviceStore } from '#/stores'
 import { getCurrentTenantId, OAuthTenantSessionKey } from '#/stores/tenantStore'
+import {
+  markWebLoginStarted,
+  recordLoginFailure,
+  takeWebLoginStartedAt,
+} from '#/telemetry/login'
 import { isZkLoginSuiChain, type ZkLoginSuiChain } from '#/types/networks'
 import { createLogger } from '#/utils'
 import { persistEnrichedUser } from './authUserSession'
@@ -126,7 +131,17 @@ export async function loginWebSession(
       sessionStorage.setItem(OAuthTenantSessionKey, getCurrentTenantId())
     }
 
-    getUserManagerInstance().signinRedirect()
+    markWebLoginStarted()
+    // On success the page navigates away and this promise never settles, so
+    // only a failure to start the redirect (e.g. OIDC discovery) lands here.
+    getUserManagerInstance()
+      .signinRedirect()
+      .catch((error: unknown) => {
+        log.error('Login redirect failed (web)', error)
+        takeWebLoginStartedAt()
+        recordLoginFailure('web', 'idp', 'error')
+        set({ loading: false, error: getErrorMessage(error) })
+      })
     set({ loading: false })
   } catch (error) {
     log.error('Login failed (web)', error)
