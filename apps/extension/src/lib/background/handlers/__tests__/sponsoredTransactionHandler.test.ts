@@ -221,6 +221,7 @@ describe('toSponsoredInput', () => {
 
 describe('handleSponsoredTransaction', () => {
   let storageListeners: StorageListener[]
+  let windowListeners: ((windowId: number) => void)[] = []
 
   const message = {
     id: 'sp1',
@@ -262,7 +263,18 @@ describe('handleSponsoredTransaction', () => {
       preparationId: 'prep-1',
     })
     mocks.openPopupWindow.mockResolvedValue(99)
+    windowListeners = []
     vi.stubGlobal('browser', {
+      windows: {
+        onRemoved: {
+          addListener: vi.fn((fn: (windowId: number) => void) => {
+            windowListeners.push(fn)
+          }),
+          removeListener: vi.fn((fn: (windowId: number) => void) => {
+            windowListeners = windowListeners.filter((l) => l !== fn)
+          }),
+        },
+      },
       storage: {
         local: {
           set: vi.fn(async () => undefined),
@@ -650,6 +662,49 @@ describe('handleSponsoredTransaction', () => {
       error: 'Transaction rejected or failed',
       id: 'sp1',
     })
+  })
+
+  it('answers the dApp and records abandoned when the window is closed', async () => {
+    await startRequest()
+
+    for (const listener of [...windowListeners]) listener(99)
+
+    await vi.waitFor(() =>
+      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+        type: 'sign_sponsored_transaction_error',
+        error: 'The approval window was closed without a response',
+        id: 'sp1',
+      }),
+    )
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('abandoned'))
+    expect(windowListeners).toHaveLength(0)
+  })
+
+  it('executes a result stored just before the window closed', async () => {
+    mocks.executeSponsoredTransaction.mockResolvedValue({
+      digest: 'digest',
+      executionStatus: 'success',
+    })
+    await startRequest()
+    vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+      transactionResult: {
+        windowId: 99,
+        requestId: REQUEST_ID,
+        status: 'signed',
+        zkSignature: 'zk',
+        preparationId: 'prep-1',
+      },
+    })
+
+    for (const listener of [...windowListeners]) listener(99)
+
+    await vi.waitFor(() =>
+      expect(mocks.executeSponsoredTransaction).toHaveBeenCalled(),
+    )
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('approved'))
+    expect(mocks.recordCount).not.toHaveBeenCalledWith(
+      ...signOutcome('abandoned'),
+    )
   })
 
   it('records an abandoned request and clears only its own storage', async () => {

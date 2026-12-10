@@ -1,7 +1,7 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
-import { createLogger, isRecord, toErrorMessage } from '@evevault/shared/utils'
+import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
-import { type Browser, browser } from 'wxt/browser'
+import type { Browser } from 'wxt/browser'
 import {
   type SigningErrorType,
   sendToTab,
@@ -13,29 +13,11 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
-import {
-  APPROVAL_TIMEOUT_MS,
-  clearApprovalStateFor,
-  setPendingAction,
-} from './approvalStorage'
+import { setPendingAction } from './approvalStorage'
+import { APPROVAL_WINDOW_CLOSED_ERROR, waitForApproval } from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
-
-// Binds the popup's result to this specific request: the windowId must match and
-// the popup must echo back the requestId minted when the popup was opened. This
-// prevents a stale/forged result for a reused windowId from settling the request.
-function isApprovalResultForRequest(
-  result: unknown,
-  windowId: number,
-  requestId: string,
-): result is Record<string, unknown> {
-  return (
-    isRecord(result) &&
-    result.windowId === windowId &&
-    result.requestId === requestId
-  )
-}
 
 // Maps a wallet action string to its corresponding error message type so
 // the dApp's listener can route the rejection correctly.
@@ -197,55 +179,52 @@ async function handleApprovePopup(
     const isSignAndExecute =
       action === WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION
 
-    let timeoutId: ReturnType<typeof setTimeout>
-    let registeredListener: (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => void
+    waitForApproval({
+      windowId,
+      requestId,
+      onResult: (result) => {
+        // Anything else leaves the request, and its timeout, pending.
+        const outcome = signOutcomeFor(result.status)
+        if (!outcome) return false
 
-    const detachApprovalListener = () => {
-      clearTimeout(timeoutId)
-      browser.storage.onChanged.removeListener(registeredListener)
-    }
-
-    const coreListener = (changes: {
-      [key: string]: Browser.storage.StorageChange
-    }) => {
-      const result = changes.transactionResult?.newValue
-      if (!isApprovalResultForRequest(result, windowId, requestId)) return
-
-      // Anything else leaves the request, and its timeout, pending.
-      const outcome = signOutcomeFor(result.status)
-      if (!outcome) return
-
-      detachApprovalListener()
-      void clearApprovalStateFor(requestId)
-      recordSignOutcome(signAction, outcome)
-
-      if (outcome === 'approved') {
-        if (typeof senderTabId === 'number') {
-          sendApprovalSuccess(result, isSignAndExecute, senderTabId, message.id)
+        recordSignOutcome(signAction, outcome)
+        if (outcome === 'approved') {
+          if (typeof senderTabId === 'number') {
+            sendApprovalSuccess(
+              result,
+              isSignAndExecute,
+              senderTabId,
+              message.id,
+            )
+          }
+        } else {
+          sendApprovalError(
+            result,
+            isSignAndExecute,
+            senderTabId,
+            action,
+            message.id,
+          )
         }
-      } else {
-        sendApprovalError(
-          result,
-          isSignAndExecute,
-          senderTabId,
-          action,
-          message.id,
-        )
-      }
-    }
-
-    registeredListener = coreListener
-
-    timeoutId = setTimeout(() => {
-      detachApprovalListener()
-      void clearApprovalStateFor(requestId)
-      recordSignOutcome(signAction, 'abandoned')
-      log.warn('Transaction approval timed out', { action, senderTabId })
-    }, APPROVAL_TIMEOUT_MS)
-
-    browser.storage.onChanged.addListener(registeredListener)
+        return true
+      },
+      onAbandoned: (reason) => {
+        recordSignOutcome(signAction, 'abandoned')
+        if (reason === 'closed') {
+          // The dApp gets an answer now instead of waiting for its own timeout.
+          sendApprovalError(
+            { error: APPROVAL_WINDOW_CLOSED_ERROR },
+            isSignAndExecute,
+            senderTabId,
+            action,
+            message.id,
+          )
+          log.info('Approval window closed without an answer', { action })
+        } else {
+          log.warn('Transaction approval timed out', { action, senderTabId })
+        }
+      },
+    })
 
     return true
   } catch (error) {
