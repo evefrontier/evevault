@@ -7,6 +7,8 @@ import { useRequireAlias } from '@evevault/shared'
 import Json from '@evevault/shared/components/Json'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  simulationApproval,
   UNREADABLE_TRANSACTION_BLOCKED,
   useTransactionSigning,
   useTransactionSimulation,
@@ -78,10 +80,17 @@ export function SignTransactionFlow({
     ? reviewTransaction(pendingTransaction.reviewValue)
     : []
 
-  // A simulated on-chain failure is a danger signal in its own right, so gate
-  // approval behind the acknowledgement even when the static review is clean.
-  const predictedFailure =
-    simulation?.status === 'ready' && simulation.simulation.status === 'failure'
+  // Approve waits for the simulation. A predicted on-chain failure, or a
+  // simulation that could not run, needs the acknowledgement even when the
+  // static review is clean.
+  const {
+    pending: simulationPending,
+    predictedFailure,
+    unavailable: simulationUnavailable,
+  } = simulationApproval(
+    typeof transaction === 'string' ? transaction : null,
+    simulation,
+  )
   const needsRiskAck = requiresAcknowledgement(riskFindings)
 
   const tabs: ApprovalTab[] = pendingTransaction
@@ -135,12 +144,19 @@ export function SignTransactionFlow({
         dapp={pendingTransaction?.dapp}
         accountAddress={senderAddress ?? pendingTransaction?.account?.address}
         requestKind={title}
-        requireAcknowledgement={needsRiskAck || predictedFailure}
-        acknowledgementLabel={
-          predictedFailure && !needsRiskAck
-            ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
-            : undefined
+        requireAcknowledgement={
+          needsRiskAck || predictedFailure || simulationUnavailable
         }
+        acknowledgementLabel={
+          needsRiskAck
+            ? undefined
+            : predictedFailure
+              ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
+              : simulationUnavailable
+                ? SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT
+                : undefined
+        }
+        approvePending={simulationPending}
         onApprove={handleApprove}
         onReject={handleReject}
       >
