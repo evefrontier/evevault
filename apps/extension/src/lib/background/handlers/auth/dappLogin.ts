@@ -44,6 +44,7 @@ import {
   isAuthFlowCancelled,
   sendDappConnectSuccessToTab,
 } from './authHelpers'
+import { requestConnectApproval } from './connectApproval'
 import {
   checkKeeperUnlocked,
   getEphemeralKeyPairSecretKeyFromStorage,
@@ -390,6 +391,20 @@ async function completeDappConnect({
   dappContext,
   silent = false,
 }: DappConnectCompletionOptions): Promise<LoginStep | null> {
+  // A site not yet connected on this chain needs the user's approval before it
+  // is granted or told anything about the account. A silent connect never
+  // asks: it is declined below.
+  const returning = await hasDappPermission(dappContext.origin, chain)
+  if (
+    !silent &&
+    !returning &&
+    !(await requestConnectApproval(dappContext, chain))
+  ) {
+    recordSignOutcome('connect', 'rejected')
+    sendAuthErrorToTabIds(target, ids, 'Connection request was rejected.')
+    return null
+  }
+
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {
     if (!silent) recordSignOutcome('connect', 'error')
@@ -405,7 +420,6 @@ async function completeDappConnect({
       return null
     }
   } else {
-    const returning = await hasDappPermission(dappContext.origin, chain)
     await grantDappPermission(dappContext, chain)
     recordSignOutcome('connect', 'approved')
     recordCount('vault_connect_requests_total', {

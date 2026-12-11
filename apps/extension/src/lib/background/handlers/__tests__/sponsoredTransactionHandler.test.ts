@@ -92,7 +92,10 @@ vi.mock('@evevault/shared/utils', async (importOriginal) => ({
   createLogger: () => logMethods,
 }))
 
-vi.mock('@/lib/background/messaging/tabMessaging', () => ({
+vi.mock('@/lib/background/messaging/tabMessaging', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/lib/background/messaging/tabMessaging')
+  >()),
   sendToTab: mocks.sendToTab,
 }))
 
@@ -251,7 +254,11 @@ describe('handleSponsoredTransaction', () => {
     },
   } as EveFrontierSponsoredTransactionMessage
 
-  const fromTab = { tab: { id: 7 } } as Browser.runtime.MessageSender
+  const fromTab = {
+    tab: { id: 7 },
+    documentId: 'doc-1',
+  } as Browser.runtime.MessageSender
+  const fromDocument = { tabId: 7, documentId: 'doc-1' }
 
   const signOutcome = (outcome: string) => [
     'vault_sign_requests_total',
@@ -386,7 +393,7 @@ describe('handleSponsoredTransaction', () => {
 
     expect(mocks.openPopupWindow).not.toHaveBeenCalled()
     expect(browser.storage.local.set).not.toHaveBeenCalled()
-    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
       error:
         'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
@@ -426,7 +433,7 @@ describe('handleSponsoredTransaction', () => {
 
     expect(mocks.fetchUnsignedSponsoredTransaction).not.toHaveBeenCalled()
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
-    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
       error: 'Could not resolve the account to verify the transaction',
       id: 'sp1',
@@ -563,7 +570,7 @@ describe('handleSponsoredTransaction', () => {
         { error: expect.any(Error) },
       )
       expect(mocks.openPopupWindow).not.toHaveBeenCalled()
-      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
         error:
           'Could not check the transaction against the world contracts; please try again',
@@ -617,7 +624,7 @@ describe('handleSponsoredTransaction', () => {
       expect(mocks.openPopupWindow).not.toHaveBeenCalled()
       expect(browser.storage.local.set).not.toHaveBeenCalled()
       expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
-      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
         error: expect.stringContaining(error),
         id: 'sp1',
@@ -701,7 +708,7 @@ describe('handleSponsoredTransaction', () => {
 
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
     expect(mocks.sendToTab).toHaveBeenCalledWith(
-      7,
+      fromDocument,
       expect.objectContaining({ type: 'sign_sponsored_transaction_error' }),
     )
   })
@@ -727,7 +734,7 @@ describe('handleSponsoredTransaction', () => {
     await handleSponsoredTransaction(message, fromTab, vi.fn())
 
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
-    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
       error: 'prepare failed',
       id: 'sp1',
@@ -744,7 +751,7 @@ describe('handleSponsoredTransaction', () => {
     fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
 
     await vi.waitFor(() =>
-      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_success',
         digest: 'digest',
         executionStatus: 'success',
@@ -783,7 +790,7 @@ describe('handleSponsoredTransaction', () => {
     fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
 
     await vi.waitFor(() =>
-      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
         error: 'down',
         id: 'sp1',
@@ -800,7 +807,7 @@ describe('handleSponsoredTransaction', () => {
     fireResult({ status: 'rejected' })
 
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('rejected'))
-    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
       error: 'Transaction rejected or failed',
       id: 'sp1',
@@ -813,7 +820,7 @@ describe('handleSponsoredTransaction', () => {
     for (const listener of [...windowListeners]) listener(99)
 
     await vi.waitFor(() =>
-      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
         error: 'The approval window was closed without a response',
         id: 'sp1',

@@ -29,7 +29,11 @@ import {
 import { createLogger } from '@evevault/shared/utils'
 import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
-import { sendToTab } from '@/lib/background/messaging/tabMessaging'
+import {
+  senderDocument,
+  sendToTab,
+  type TabDocument,
+} from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import {
   recordSignOutcome,
@@ -201,19 +205,19 @@ type ExecuteSponsoredTxOptions = {
   idToken: string
   preparationId: string
   zkSignature: string
-  senderTabId: number
+  target: TabDocument
   messageId: string
 }
 
-// Sends a sign_sponsored_transaction_error to the originating tab, or logs a
-// warning if there's no tab to send to (e.g. request came from a background context).
+// Sends a sign_sponsored_transaction_error to the requesting document, or logs a
+// warning if there's none to send to (e.g. request came from a background context).
 function sendSponsoredError(
-  senderTabId: number | undefined,
+  target: TabDocument | undefined,
   messageId: string,
   error: string,
 ): void {
-  if (senderTabId != null) {
-    sendToTab(senderTabId, {
+  if (target) {
+    sendToTab(target, {
       type: 'sign_sponsored_transaction_error',
       error,
       id: messageId,
@@ -230,7 +234,7 @@ async function executeSponsoredTx({
   idToken,
   preparationId,
   zkSignature,
-  senderTabId,
+  target,
   messageId,
 }: ExecuteSponsoredTxOptions): Promise<void> {
   try {
@@ -250,7 +254,7 @@ async function executeSponsoredTx({
         Date.now() - submittedAt,
       )
     }
-    sendToTab(senderTabId, {
+    sendToTab(target, {
       type: 'sign_success',
       digest,
       executionStatus,
@@ -262,7 +266,7 @@ async function executeSponsoredTx({
       source: 'sponsored',
       outcome: 'rpc_error',
     })
-    sendToTab(senderTabId, {
+    sendToTab(target, {
       type: 'sign_sponsored_transaction_error',
       error: err instanceof Error ? err.message : 'Unknown error occurred',
       id: messageId,
@@ -276,6 +280,9 @@ async function handleSponsoredTransaction(
   _sendResponse: (response?: unknown) => void,
 ): Promise<boolean> {
   const senderTabId = sender.tab?.id
+  // Every reply goes only to the document that asked, so a page the tab
+  // navigates to while the popup is open never receives it.
+  const replyTarget = senderDocument(sender)
   let claimed = false
   try {
     const chain = await getStoredChain()
@@ -283,7 +290,7 @@ async function handleSponsoredTransaction(
     if (!jwt?.id_token) {
       recordSignOutcome('sign_sponsored_tx', 'error')
       sendSponsoredError(
-        senderTabId,
+        replyTarget,
         message.id,
         'No valid JWT found. Please re-authenticate.',
       )
@@ -293,7 +300,7 @@ async function handleSponsoredTransaction(
     const permission = await requireSigningPermission(sender, chain)
     if (!permission.allowed) {
       recordSignOutcome('sign_sponsored_tx', 'no_permission')
-      sendSponsoredError(senderTabId, message.id, permission.error)
+      sendSponsoredError(replyTarget, message.id, permission.error)
       return true
     }
 
@@ -378,7 +385,7 @@ async function handleSponsoredTransaction(
           result.status === 'signed' &&
           result.zkSignature != null &&
           result.preparationId != null &&
-          senderTabId != null
+          replyTarget
         ) {
           void executeSponsoredTx({
             apiBaseUrl,
@@ -386,15 +393,15 @@ async function handleSponsoredTransaction(
             idToken: jwt.id_token,
             preparationId: result.preparationId,
             zkSignature: result.zkSignature,
-            senderTabId,
+            target: replyTarget,
             messageId: message.id,
           })
         } else if (
           (result.status === 'error' || result.status === 'rejected') &&
-          senderTabId != null
+          replyTarget
         ) {
           sendSponsoredError(
-            senderTabId,
+            replyTarget,
             message.id,
             result.error ?? 'Transaction rejected or failed',
           )
@@ -406,7 +413,7 @@ async function handleSponsoredTransaction(
         if (reason !== 'timeout') {
           // The dApp gets an answer now instead of waiting for its own timeout.
           sendSponsoredError(
-            senderTabId,
+            replyTarget,
             message.id,
             APPROVAL_WINDOW_CLOSED_ERROR,
           )
@@ -423,7 +430,7 @@ async function handleSponsoredTransaction(
     if (claimed) releaseApproval()
     recordSignOutcome('sign_sponsored_tx', 'error')
     sendSponsoredError(
-      senderTabId,
+      replyTarget,
       message.id,
       error instanceof Error ? error.message : 'Unknown error occurred',
     )
