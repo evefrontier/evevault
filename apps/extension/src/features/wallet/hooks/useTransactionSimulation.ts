@@ -22,6 +22,28 @@ export type SimulationState =
   | { status: 'ready'; simulation: TransactionSimulation }
   | { status: 'unavailable'; reason?: string } // Transport/build failure — outcome unknown
 
+/** Acknowledgement shown when the outcome could not be simulated. */
+export const SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT =
+  'The outcome of this transaction could not be simulated. I want to approve it anyway.'
+
+/**
+ * What the simulation of a pending payload means for the Approve button:
+ * - `pending`: the result isn't in yet, so Approve stays disabled
+ * - `predictedFailure`: the transaction is predicted to fail on chain
+ * - `unavailable`: the simulation could not run, so the outcome is unknown
+ */
+export function simulationApproval(
+  payload: string | null | undefined,
+  state: SimulationState | null,
+) {
+  return {
+    pending: !!payload && (state === null || state.status === 'loading'),
+    predictedFailure:
+      state?.status === 'ready' && state.simulation.status === 'failure',
+    unavailable: state?.status === 'unavailable',
+  }
+}
+
 type SimulationParams = {
   /**
    * The transaction payload to simulate, or null when nothing is pending.

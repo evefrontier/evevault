@@ -94,6 +94,20 @@ describe('SignRequestView', () => {
     expect(screen.getByText(/Something went wrong/)).toBeInTheDocument()
   })
 
+  it('shows the whole site origin without cutting it short', () => {
+    const origin = `https://${'a'.repeat(60)}.example`
+    render(<SignRequestView {...defaultProps({ dapp: { origin } })} />)
+    const site = screen.getByText(origin)
+    expect(site).toHaveClass('break-all')
+    expect(site).not.toHaveClass('truncate')
+  })
+
+  it('disables Approve and reads Checking... while a check is pending', () => {
+    render(<SignRequestView {...defaultProps({ approvePending: true })} />)
+    expect(screen.getByRole('button', { name: 'Checking...' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
+  })
+
   it('shows Approve and Reject buttons when hasPending is true', () => {
     render(<SignRequestView {...defaultProps()} />)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()

@@ -5,10 +5,18 @@ const { mockUseTransactionSigning } = vi.hoisted(() => ({
   mockUseTransactionSigning: vi.fn(),
 }))
 
-vi.mock('@/features/wallet/hooks', () => ({
-  useTransactionSigning: mockUseTransactionSigning,
-  useTransactionSimulation: () => null,
-}))
+vi.mock('@/features/wallet/hooks', async () => {
+  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
+    await vi.importActual<
+      typeof import('@/features/wallet/hooks/useTransactionSimulation')
+    >('@/features/wallet/hooks/useTransactionSimulation')
+  return {
+    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+    simulationApproval,
+    useTransactionSigning: mockUseTransactionSigning,
+    useTransactionSimulation: () => null,
+  }
+})
 
 vi.mock('@evevault/shared/wallet', () => ({
   useWalletSigningContext: () => ({ suiClient: {}, chain: 'sui:testnet' }),
