@@ -18,6 +18,8 @@ export function signActionFor(action: string): SignAction {
       return 'sign_exec_tx'
     case WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION:
       return 'sign_sponsored_tx'
+    case 'connect':
+      return 'connect'
     default:
       return 'sign_tx'
   }

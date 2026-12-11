@@ -22,6 +22,7 @@ export type PopupResultPayload =
       digest: string
       effects: string
     }
+  | { status: 'connected' }
   | { status: 'error'; error: string }
   | { status: 'rejected'; error: string }
   // Interim: the popup is submitting the signed transaction itself.
