@@ -51,6 +51,10 @@ vi.mock('@/lib/background/services/dappPermissions', () => ({
   requireDappPermission: mockRequireDappPermission,
 }))
 
+vi.mock('@evevault/shared/auth', () => ({
+  getStoredChain: async () => 'sui:devnet',
+}))
+
 vi.mock('@evevault/shared/telemetry', () => ({
   recordCount: mockRecordCount,
   recordDuration: mockRecordDuration,
@@ -71,6 +75,7 @@ function installBrowserMock(
 ) {
   vi.stubGlobal('browser', {
     windows: {
+      get: vi.fn(async () => ({})),
       onRemoved: {
         addListener: vi.fn((fn: WindowRemovedListener) => {
           windowListeners.push(fn)
@@ -168,6 +173,80 @@ describe('handleApprovePopup', () => {
         error: 'Connect this site to EVE Vault before requesting a signature.',
         id: 'req-denied',
       })
+    })
+
+    it('checks permission on the chain the request names', async () => {
+      const sender = { tab: { id: 42 } } as Browser.runtime.MessageSender
+
+      await handleApprovePopup(
+        {
+          id: 'req-chain',
+          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+          chain: 'sui:testnet',
+        },
+        sender,
+        vi.fn(),
+      )
+
+      expect(mockRequireDappPermission).toHaveBeenCalledWith(
+        sender,
+        'sui:testnet',
+      )
+    })
+
+    it("checks permission on the vault's current chain when the request names none", async () => {
+      const sender = { tab: { id: 42 } } as Browser.runtime.MessageSender
+
+      await handleApprovePopup(
+        {
+          id: 'req-no-chain',
+          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+        },
+        sender,
+        vi.fn(),
+      )
+
+      expect(mockRequireDappPermission).toHaveBeenCalledWith(
+        sender,
+        'sui:devnet',
+      )
+    })
+  })
+
+  describe('when another approval is open', () => {
+    it('refuses the request without opening a second popup or replacing the first', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({
+        pendingAction: { windowId: 5, requestId: 'r0', timestamp: Date.now() },
+      })
+      const sendResponse = vi.fn()
+
+      const result = await handleApprovePopup(
+        { id: 'req-2', action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        { tab: { id: 7 } } as Browser.runtime.MessageSender,
+        sendResponse,
+      )
+
+      expect(result).toBe(false)
+      expect(mockOpenPopupWindow).not.toHaveBeenCalled()
+      expect(browser.storage.local.set).not.toHaveBeenCalled()
+      expect(sendResponse).toHaveBeenCalledWith({
+        type: 'sign_transaction_error',
+        error:
+          'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
+        id: 'req-2',
+      })
+    })
+
+    it('lets the next request through after a popup failed to open', async () => {
+      mockOpenPopupWindow.mockResolvedValueOnce(undefined as unknown as number)
+      const sender = { tab: { id: 7 } } as Browser.runtime.MessageSender
+      const message = { action: WalletStandardMessageTypes.SIGN_TRANSACTION }
+
+      await handleApprovePopup(message, sender, vi.fn())
+      const result = await handleApprovePopup(message, sender, vi.fn())
+
+      expect(result).toBe(true)
+      expect(mockOpenPopupWindow).toHaveBeenCalledTimes(2)
     })
   })
 
@@ -906,6 +985,7 @@ describe('handleApprovePopup', () => {
         { tab: { id: 7 } },
       )
 
+      vi.mocked(browser.storage.local.get).mockClear()
       for (const listener of [...windowListeners]) listener(12)
       await Promise.resolve()
 

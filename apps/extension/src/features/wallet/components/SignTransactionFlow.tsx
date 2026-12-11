@@ -7,6 +7,8 @@ import { useRequireAlias } from '@evevault/shared'
 import Json from '@evevault/shared/components/Json'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  simulationApproval,
   UNREADABLE_TRANSACTION_BLOCKED,
   useTransactionSigning,
   useTransactionSimulation,
@@ -19,6 +21,7 @@ import {
   ADDRESS_ALIAS_SIGNING_BLOCKED,
   transactionContainsAddressAliasCall,
 } from '../aliasCallGuard'
+import { highGasBudgetSui } from '../gasBudgetGuard'
 import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
 import { SignRequestView } from './SignRequestView'
 import { TransactionRiskPanel } from './TransactionRiskPanel'
@@ -78,11 +81,21 @@ export function SignTransactionFlow({
     ? reviewTransaction(pendingTransaction.reviewValue)
     : []
 
-  // A simulated on-chain failure is a danger signal in its own right, so gate
-  // approval behind the acknowledgement even when the static review is clean.
-  const predictedFailure =
-    simulation?.status === 'ready' && simulation.simulation.status === 'failure'
+  // Approve waits for the simulation. A predicted on-chain failure, or a
+  // simulation that could not run, needs the acknowledgement even when the
+  // static review is clean.
+  const {
+    pending: simulationPending,
+    predictedFailure,
+    unavailable: simulationUnavailable,
+  } = simulationApproval(
+    typeof transaction === 'string' ? transaction : null,
+    simulation,
+  )
   const needsRiskAck = requiresAcknowledgement(riskFindings)
+  // A gas budget far above a normal fee, set by the dApp.
+  const highGasBudget =
+    typeof transaction === 'string' ? highGasBudgetSui(transaction) : null
 
   const tabs: ApprovalTab[] = pendingTransaction
     ? [
@@ -135,17 +148,39 @@ export function SignTransactionFlow({
         dapp={pendingTransaction?.dapp}
         accountAddress={senderAddress ?? pendingTransaction?.account?.address}
         requestKind={title}
-        requireAcknowledgement={needsRiskAck || predictedFailure}
-        acknowledgementLabel={
-          predictedFailure && !needsRiskAck
-            ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
-            : undefined
+        requireAcknowledgement={
+          needsRiskAck ||
+          predictedFailure ||
+          simulationUnavailable ||
+          highGasBudget !== null
         }
+        acknowledgementLabel={
+          needsRiskAck
+            ? undefined
+            : predictedFailure
+              ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
+              : simulationUnavailable
+                ? SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT
+                : highGasBudget !== null
+                  ? `This transaction can spend up to ${highGasBudget} SUI on gas. I want to approve it anyway.`
+                  : undefined
+        }
+        approvePending={simulationPending}
         onApprove={handleApprove}
         onReject={handleReject}
       >
         {pendingTransaction && (
           <div className="flex w-full flex-col items-center gap-2">
+            {highGasBudget !== null && (
+              <div
+                className="w-[320px] max-w-[88vw] rounded border border-critical bg-critical/50 p-2 text-xs"
+                role="alert"
+                data-testid="high-gas-budget"
+              >
+                This site set a gas budget of {highGasBudget} SUI, far above a
+                normal fee.
+              </div>
+            )}
             <ApprovalTabs
               tabs={tabs}
               initialId={
