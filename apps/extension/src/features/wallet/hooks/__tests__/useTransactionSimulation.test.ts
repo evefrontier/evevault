@@ -260,6 +260,42 @@ describe('useTransactionSimulation', () => {
     )
   })
 
+  it('reports unavailable when the simulation does not answer in time and drops a late result', async () => {
+    vi.useFakeTimers()
+    try {
+      mockBuildTransactionBytes.mockResolvedValue(new Uint8Array([1]))
+      let answer: (value: unknown) => void = () => {}
+      mockSimulateTransactionOutcome.mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      )
+
+      const { result } = renderHook((p) => useTransactionSimulation(p), {
+        initialProps: makeParams(),
+      })
+      await act(() => vi.advanceTimersByTimeAsync(14_999))
+      expect(result.current).toEqual({ status: 'loading' })
+
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(result.current).toEqual({
+        status: 'unavailable',
+        reason: 'Simulation timed out',
+      })
+
+      await act(async () => {
+        answer(SUCCESS_SIMULATION)
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current).toEqual({
+        status: 'unavailable',
+        reason: 'Simulation timed out',
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('falls back to unavailable for an unrecognized error', async () => {
     const networkError = new Error('network timeout')
     mockBuildTransactionBytes.mockRejectedValue(networkError)
