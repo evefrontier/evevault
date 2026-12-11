@@ -15,6 +15,7 @@ import {
   renderBootError,
 } from '@evevault/shared/utils'
 import { requestPersistentStorage } from '@/lib/persistentStorage'
+import { registerServiceWorker } from '@/lib/serviceWorker'
 import { initWebTelemetry } from '@/lib/telemetry'
 
 const log = createLogger()
@@ -29,6 +30,9 @@ void requestPersistentStorage()
 initWebTelemetry()
 
 clearPendingSecretFromClipboard()
+
+// The build has a service worker; the dev server does not.
+if (import.meta.env.PROD) registerServiceWorker()
 
 // Error boundary component
 class ErrorBoundary extends React.Component<

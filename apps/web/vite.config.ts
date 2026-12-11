@@ -25,6 +25,8 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: 'prompt',
+      // Registered in src/lib/serviceWorker.ts, through a Trusted Types policy.
+      injectRegister: false,
       includeAssets: [
         'icon/favicon-16.png',
         'icon/favicon-32.png',
@@ -55,6 +57,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // One self-contained sw.js: under `require-trusted-types-for 'script'`
+        // the worker can't importScripts a separate runtime by plain URL.
+        inlineWorkboxRuntime: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         maximumFileSizeToCacheInBytes: 2.5 * 1024 * 1024, // 2.5 MB to accommodate large background image assets (~2.1 MB)
         runtimeCaching: [
