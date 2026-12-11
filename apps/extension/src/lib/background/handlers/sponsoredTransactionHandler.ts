@@ -36,7 +36,12 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
-import { setPendingAction } from './approvalStorage'
+import {
+  APPROVAL_ALREADY_OPEN_ERROR,
+  beginApproval,
+  releaseApproval,
+  setPendingAction,
+} from './approvalStorage'
 import { APPROVAL_WINDOW_CLOSED_ERROR, waitForApproval } from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
 
@@ -271,6 +276,7 @@ async function handleSponsoredTransaction(
   _sendResponse: (response?: unknown) => void,
 ): Promise<boolean> {
   const senderTabId = sender.tab?.id
+  let claimed = false
   try {
     const chain = await getStoredChain()
     const jwt = await getJwt()
@@ -290,6 +296,13 @@ async function handleSponsoredTransaction(
       sendSponsoredError(senderTabId, message.id, permission.error)
       return true
     }
+
+    // One approval at a time, so a second request can't replace the one the
+    // user is looking at.
+    if (!(await beginApproval())) {
+      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
+    }
+    claimed = true
 
     const input = toSponsoredInput(message.message)
     log.info('Eve Frontier sponsored transaction request received', {
@@ -407,6 +420,7 @@ async function handleSponsoredTransaction(
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    if (claimed) releaseApproval()
     recordSignOutcome('sign_sponsored_tx', 'error')
     sendSponsoredError(
       senderTabId,
