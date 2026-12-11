@@ -42,26 +42,42 @@ import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
 
+// Sent instead of wallet-core's refusal when the world package lookup failed,
+// so the dApp can tell a network problem from a bad transaction.
+const WORLD_PACKAGE_LOOKUP_FAILED_ERROR =
+  'Could not check the transaction against the world contracts; please try again'
+
+// wallet-core pins world packages from its testnet MVR cache for every
+// tenant, so their upgrades are looked up on testnet whatever the account's
+// chain. One client serves the whole background worker.
+let worldPackageClient: ReturnType<typeof createSuiClient> | undefined
+function getWorldPackageClient() {
+  worldPackageClient ??= createSuiClient(SUI_TESTNET_CHAIN)
+  return worldPackageClient
+}
+
 // Builds the wallet-core API context. With `expectedSender` set, wallet-core
 // rejects prepared bytes that don't do what was requested, and asks the
 // fullnode whether a package it does not pin is an upgrade of a pinned world
-// package (always testnet, where wallet-core resolves world packages).
-// Requests carry the usage-statistics headers when consent is granted.
+// package. Requests carry the usage-statistics headers when consent is granted.
 function sponsoredApiContext(
   apiBaseUrl: string,
   idToken: string,
   expectedSender?: string,
+  onWorldPackageLookupError?: () => void,
 ): SponsoredTransactionApiContext {
   return {
     getApiGatewayUrl: (path) => `${apiBaseUrl}/${path}`,
     getApiGatewayToken: () => idToken,
     ...(expectedSender !== undefined && {
       expectedSender,
-      suiGrpcClient: createSuiClient(SUI_TESTNET_CHAIN),
-      onWorldPackageLookupError: (error: unknown) =>
+      suiGrpcClient: getWorldPackageClient(),
+      onWorldPackageLookupError: (error: unknown) => {
         log.warn('World package lookup failed; unpinned packages are refused', {
           error,
-        }),
+        })
+        onWorldPackageLookupError?.()
+      },
     }),
     fetch: (input, init) => {
       const headers = new Headers(init?.headers)
@@ -284,10 +300,23 @@ async function handleSponsoredTransaction(
     const { apiBaseUrl, tenant } = getApiContext(jwt.id_token)
     const expectedSender = await resolveExpectedSender(chain, tenant)
 
+    let worldPackageLookupFailed = false
     const sponsoredTxReturn = await fetchUnsignedSponsoredTransaction(
       input,
-      sponsoredApiContext(apiBaseUrl, jwt.id_token, expectedSender),
-    )
+      sponsoredApiContext(apiBaseUrl, jwt.id_token, expectedSender, () => {
+        worldPackageLookupFailed = true
+      }),
+    ).catch((error: unknown) => {
+      if (
+        worldPackageLookupFailed &&
+        error instanceof Error &&
+        error.message.includes('which is not a world package')
+      ) {
+        log.warn('Refused unverified world package', { error: error.message })
+        throw new Error(WORLD_PACKAGE_LOOKUP_FAILED_ERROR)
+      }
+      throw error
+    })
 
     const actionType =
       WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION

@@ -497,7 +497,7 @@ describe('handleSponsoredTransaction', () => {
       expect(mocks.openPopupWindow).toHaveBeenCalled()
     })
 
-    it('logs a failed world package lookup and rejects the bytes', async () => {
+    it('rejects the bytes with a retryable error when the lookup fails', async () => {
       mocks.listPackageVersions.mockRejectedValue(new Error('unavailable'))
       stubGateway(
         await gatewayBytes({
@@ -514,9 +514,27 @@ describe('handleSponsoredTransaction', () => {
       expect(mocks.openPopupWindow).not.toHaveBeenCalled()
       expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
         type: 'sign_sponsored_transaction_error',
-        error: expect.stringContaining('which is not a world package'),
+        error:
+          'Could not check the transaction against the world contracts; please try again',
         id: 'sp1',
       })
+    })
+
+    it('accepts an upgraded package once a failed lookup succeeds', async () => {
+      // wallet-core must not cache a failed lookup as a refusal.
+      mocks.listPackageVersions.mockRejectedValueOnce(new Error('unavailable'))
+      const bytes = await gatewayBytes({
+        target: `${UPGRADED}::power_grid::set_power_grid`,
+      })
+      stubGateway(bytes)
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+      expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+
+      stubGateway(bytes)
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+      expect(mocks.listPackageVersions).toHaveBeenCalledTimes(2)
+      expect(mocks.openPopupWindow).toHaveBeenCalled()
     })
 
     it.each([
