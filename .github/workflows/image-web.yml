@@ -41,6 +41,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # A release tag must point at a commit that is on main.
+      - name: Verify the release commit is on main
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Compared by commit SHA, so a tag named `main` can't stand in for the branch.
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/branches/main" --jq .commit.sha)"
+          status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${main_sha}...${GITHUB_SHA}" --jq .status)"
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main (compare status: ${status})"
+            exit 1
+          fi
+
       # Release tags must match the package version and push; manual runs never push.
       - name: Verify release tag matches package version
         id: version
@@ -68,9 +82,22 @@ jobs:
           output-format: table
           cache-db: false
 
+  # Holds a release until the `release` environment's reviewers approve it.
+  # Kept out of the image job so its AWS OIDC subject claim is unchanged.
+  release-gate:
+    if: needs.version.outputs.push == 'true'
+    needs: version
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    steps:
+      - run: echo "Release approved"
+
   image:
     name: image (${{ matrix.arch }})
-    needs: version
+    needs: [version, release-gate]
+    # Manual runs skip the gate; they build and scan without pushing.
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.release-gate.result == 'success' || needs.release-gate.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
