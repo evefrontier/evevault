@@ -48,6 +48,7 @@ const { mocks, logger } = vi.hoisted(() => {
       takePendingAttempt: vi.fn(),
       sendPendingAuthError: vi.fn(),
       recordCount: vi.fn(),
+      requestConnectApproval: vi.fn(),
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
     },
@@ -95,6 +96,10 @@ vi.mock('@/lib/background/services/oauthService', () => ({
 
 vi.mock('@/lib/background/services/popupWindow', () => ({
   openPopupWindow: mocks.openPopupWindow,
+}))
+
+vi.mock('../connectApproval', () => ({
+  requestConnectApproval: mocks.requestConnectApproval,
 }))
 
 vi.mock('../keeperHelpers', () => ({
@@ -157,6 +162,7 @@ describe('handleDappLogin', () => {
     mocks.addPendingDappId.mockReturnValue(false)
     mocks.setPendingAuthAfterUnlock.mockReturnValue(1)
     mocks.takePendingAttempt.mockReturnValue(null)
+    mocks.requestConnectApproval.mockResolvedValue(true)
     mockGetJwt.mockResolvedValue({
       access_token: 'access-token',
       id_token: 'id-token',
@@ -595,6 +601,69 @@ describe('handleDappLogin', () => {
       }),
       { documentId: 'doc-1' },
     )
+  })
+
+  describe('connect approval', () => {
+    const sender = {
+      origin: 'https://dapp.example',
+      documentId: 'doc-1',
+      tab: { id: 42, url: 'https://dapp.example/' },
+    } as Browser.runtime.MessageSender
+
+    it('asks the user before connecting a site for the first time', async () => {
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(mocks.requestConnectApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'https://dapp.example' }),
+        'sui:testnet',
+      )
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ type: 'auth_success', address: '0xzk' }),
+        { documentId: 'doc-1' },
+      )
+    })
+
+    it('grants nothing and reveals no account when the user refuses', async () => {
+      mocks.requestConnectApproval.mockResolvedValue(false)
+
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
+      expect(browser.storage.local.set).not.toHaveBeenCalled()
+      expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(1)
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          id: 'connect-id',
+          type: 'auth_error',
+          error: { message: 'Connection request was rejected.' },
+        },
+        { documentId: 'doc-1' },
+      )
+    })
+
+    it('does not ask again for a site already connected on the chain', async () => {
+      vi.mocked(browser.storage.local.get).mockResolvedValue({
+        dappPermissions: {
+          'https://dapp.example': {
+            origin: 'https://dapp.example',
+            chains: ['sui:testnet'],
+            connectedAt: 1,
+            updatedAt: 1,
+          },
+        },
+      })
+
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(mocks.requestConnectApproval).not.toHaveBeenCalled()
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ type: 'auth_success' }),
+        { documentId: 'doc-1' },
+      )
+    })
   })
 
   describe('silent connect', () => {

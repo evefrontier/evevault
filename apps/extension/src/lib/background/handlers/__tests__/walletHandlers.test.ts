@@ -125,6 +125,7 @@ describe('handleApprovePopup', () => {
     message: WalletActionMessage,
     sender: {
       tab?: { id?: number }
+      documentId?: string
     },
   ) {
     await handleApprovePopup(
@@ -152,17 +153,25 @@ describe('handleApprovePopup', () => {
           id: 'req-denied',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 42 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 42 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         sendResponse,
       )
 
       expect(result).toBe(false)
       expect(mockOpenPopupWindow).not.toHaveBeenCalled()
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_transaction_error',
-        error: 'Connect this site to EVE Vault before requesting a signature.',
-        id: 'req-denied',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_transaction_error',
+          error:
+            'Connect this site to EVE Vault before requesting a signature.',
+          id: 'req-denied',
+        },
+        { documentId: 'doc-1' },
+      )
       expect(sendResponse).toHaveBeenCalledWith({
         type: 'sign_transaction_error',
         error: 'Connect this site to EVE Vault before requesting a signature.',
@@ -178,7 +187,10 @@ describe('handleApprovePopup', () => {
 
       const result = await handleApprovePopup(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 1 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 1 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         sendResponse,
       )
 
@@ -190,13 +202,37 @@ describe('handleApprovePopup', () => {
       expect(logMethods.error).toHaveBeenCalled()
     })
 
+    it.each([
+      ['no tab', {}],
+      ['a tab but no document', { tab: { id: 1 } }],
+    ])('refuses a request from a sender with %s before opening the popup', async (_label, sender) => {
+      const sendResponse = vi.fn()
+
+      const result = await handleApprovePopup(
+        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
+        sender as Browser.runtime.MessageSender,
+        sendResponse,
+      )
+
+      expect(result).toBe(false)
+      expect(mockOpenPopupWindow).not.toHaveBeenCalled()
+      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
+      expect(sendResponse).toHaveBeenCalledWith({
+        type: 'sign_transaction_error',
+        error: 'Signing requests must come from an identifiable page.',
+      })
+    })
+
     it('calls sendResponse with Error message when openPopupWindow throws an Error', async () => {
       mockOpenPopupWindow.mockRejectedValue(new Error('popup crashed'))
       const sendResponse = vi.fn()
 
       const result = await handleApprovePopup(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 1 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 1 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         sendResponse,
       )
 
@@ -213,7 +249,10 @@ describe('handleApprovePopup', () => {
 
       await handleApprovePopup(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 1 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 1 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         sendResponse,
       )
 
@@ -232,7 +271,7 @@ describe('handleApprovePopup', () => {
           id: 's1',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 42 } },
+        { tab: { id: 42 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -241,12 +280,16 @@ describe('handleApprovePopup', () => {
         signature: 'sig-bytes',
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_success',
-        bytes: new Uint8Array([1, 2]),
-        signature: 'sig-bytes',
-        id: 's1',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_success',
+          bytes: new Uint8Array([1, 2]),
+          signature: 'sig-bytes',
+          id: 's1',
+        },
+        { documentId: 'doc-1' },
+      )
       await vi.waitFor(() =>
         expect(browser.storage.local.remove).toHaveBeenCalledWith([
           'pendingAction',
@@ -261,7 +304,7 @@ describe('handleApprovePopup', () => {
           id: 's2',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -272,16 +315,20 @@ describe('handleApprovePopup', () => {
         effects: 'fx',
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
-        type: 'sign_and_execute_transaction_success',
-        result: {
-          bytes: new Uint8Array([9]),
-          signature: 'sig',
-          digest: 'dg',
-          effects: 'fx',
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        7,
+        {
+          type: 'sign_and_execute_transaction_success',
+          result: {
+            bytes: new Uint8Array([9]),
+            signature: 'sig',
+            digest: 'dg',
+            effects: 'fx',
+          },
+          id: 's2',
         },
-        id: 's2',
-      })
+        { documentId: 'doc-1' },
+      )
     })
 
     it('sends sign_and_execute_transaction_error when digest or effects are missing', async () => {
@@ -290,7 +337,7 @@ describe('handleApprovePopup', () => {
           id: 's3',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -299,11 +346,16 @@ describe('handleApprovePopup', () => {
         signature: 'sig',
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
-        type: 'sign_and_execute_transaction_error',
-        error: 'Missing required fields in sign_and_execute transaction result',
-        id: 's3',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        7,
+        {
+          type: 'sign_and_execute_transaction_error',
+          error:
+            'Missing required fields in sign_and_execute transaction result',
+          id: 's3',
+        },
+        { documentId: 'doc-1' },
+      )
     })
 
     it('logs when tabs.sendMessage rejects on sign_success', async () => {
@@ -318,7 +370,7 @@ describe('handleApprovePopup', () => {
           id: 's4',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 1 } },
+        { tab: { id: 1 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -347,7 +399,7 @@ describe('handleApprovePopup', () => {
           id: 's5',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         },
-        { tab: { id: 3 } },
+        { tab: { id: 3 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -376,7 +428,7 @@ describe('handleApprovePopup', () => {
           id: 's6',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         },
-        { tab: { id: 3 } },
+        { tab: { id: 3 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -399,7 +451,10 @@ describe('handleApprovePopup', () => {
   describe('on transactionResult error', () => {
     async function fireTransactionError(
       message: WalletActionMessage,
-      sender: { tab?: { id?: number } } = { tab: { id: 42 } },
+      sender: { tab?: { id?: number }; documentId?: string } = {
+        tab: { id: 42 },
+        documentId: 'doc-1',
+      },
       errorPayload: unknown = 'User said no',
     ) {
       const wrapped = await getWrappedListener(message, sender)
@@ -412,11 +467,15 @@ describe('handleApprovePopup', () => {
         action: WalletStandardMessageTypes.SIGN_TRANSACTION,
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_transaction_error',
-        error: 'User said no',
-        id: 'req-1',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_transaction_error',
+          error: 'User said no',
+          id: 'req-1',
+        },
+        { documentId: 'doc-1' },
+      )
       expect(logMethods.warn).not.toHaveBeenCalled()
     })
 
@@ -426,7 +485,7 @@ describe('handleApprovePopup', () => {
           id: 'req-remove-pair',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 42 } },
+        { tab: { id: 42 }, documentId: 'doc-1' },
       )
 
       expect(storageListeners).toHaveLength(1)
@@ -448,11 +507,15 @@ describe('handleApprovePopup', () => {
         action: WalletStandardMessageTypes.SIGN_PERSONAL_MESSAGE,
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_personal_message_error',
-        error: 'User said no',
-        id: 'req-2',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_personal_message_error',
+          error: 'User said no',
+          id: 'req-2',
+        },
+        { documentId: 'doc-1' },
+      )
       expect(logMethods.warn).not.toHaveBeenCalled()
     })
 
@@ -462,15 +525,19 @@ describe('handleApprovePopup', () => {
           id: 'req-structured-error',
           action: WalletStandardMessageTypes.SIGN_PERSONAL_MESSAGE,
         },
-        { tab: { id: 42 } },
+        { tab: { id: 42 }, documentId: 'doc-1' },
         { message: 'approval object failure' },
       )
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_personal_message_error',
-        error: 'approval object failure',
-        id: 'req-structured-error',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_personal_message_error',
+          error: 'approval object failure',
+          id: 'req-structured-error',
+        },
+        { documentId: 'doc-1' },
+      )
     })
 
     it('maps unknown action to sign_error and logs a warning', async () => {
@@ -479,11 +546,15 @@ describe('handleApprovePopup', () => {
         action: 'unknown_wallet_action_for_test',
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_error',
-        error: 'User said no',
-        id: 'req-3',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_error',
+          error: 'User said no',
+          id: 'req-3',
+        },
+        { documentId: 'doc-1' },
+      )
       expect(logMethods.warn).toHaveBeenCalledWith('Unknown action', {
         action: 'unknown_wallet_action_for_test',
       })
@@ -495,36 +566,16 @@ describe('handleApprovePopup', () => {
         action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
       })
 
-      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
-        type: 'sign_and_execute_transaction_error',
-        error: 'User said no',
-        id: 'req-4',
-      })
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          type: 'sign_and_execute_transaction_error',
+          error: 'User said no',
+          id: 'req-4',
+        },
+        { documentId: 'doc-1' },
+      )
       expect(logMethods.warn).not.toHaveBeenCalled()
-    })
-
-    it('does not call tabs.sendMessage when sender has no tab id (non-execute error)', async () => {
-      await fireTransactionError(
-        {
-          id: 'req-5',
-          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
-        },
-        {},
-      )
-
-      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
-    })
-
-    it('does not call tabs.sendMessage when sender has no tab id (sign-and-execute error)', async () => {
-      await fireTransactionError(
-        {
-          id: 'req-6',
-          action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
-        },
-        {},
-      )
-
-      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
     })
 
     it('logs when tabs.sendMessage rejects for mapped error type', async () => {
@@ -572,7 +623,7 @@ describe('handleApprovePopup', () => {
     it('does nothing when transactionResult is absent', async () => {
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 1 } },
+        { tab: { id: 1 }, documentId: 'doc-1' },
       )
 
       wrapped({})
@@ -587,7 +638,7 @@ describe('handleApprovePopup', () => {
           id: 'mismatched-window',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 1 } },
+        { tab: { id: 1 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -608,7 +659,7 @@ describe('handleApprovePopup', () => {
           id: 'mismatched-request',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 1 } },
+        { tab: { id: 1 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -622,27 +673,6 @@ describe('handleApprovePopup', () => {
       expect(browser.storage.local.remove).not.toHaveBeenCalled()
       expect(browser.storage.onChanged.removeListener).not.toHaveBeenCalled()
     })
-
-    it('sends nothing but cleans up on success when sender has no tab id', async () => {
-      const wrapped = await getWrappedListener(
-        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        {},
-      )
-
-      fireResult(wrapped, {
-        status: 'signed',
-        bytes: new Uint8Array([1]),
-        signature: 'sig',
-      })
-
-      expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
-      await vi.waitFor(() =>
-        expect(browser.storage.local.remove).toHaveBeenCalledWith([
-          'pendingAction',
-          'transactionResult',
-        ]),
-      )
-    })
   })
 
   describe('approval timeout', () => {
@@ -653,7 +683,10 @@ describe('handleApprovePopup', () => {
         {
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 5 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 5 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         vi.fn(),
       )
 
@@ -680,7 +713,10 @@ describe('handleApprovePopup', () => {
 
       await handleApprovePopup(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 5 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 5 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         vi.fn(),
       )
 
@@ -698,7 +734,7 @@ describe('handleApprovePopup', () => {
 
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 2 } },
+        { tab: { id: 2 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, {
@@ -731,7 +767,7 @@ describe('handleApprovePopup', () => {
       vi.useFakeTimers()
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 3 } },
+        { tab: { id: 3 }, documentId: 'doc-1' },
       )
 
       wrapped(changes as Parameters<StorageListener>[0])
@@ -751,30 +787,13 @@ describe('handleApprovePopup', () => {
       vi.useFakeTimers()
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 3 } },
+        { tab: { id: 3 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, { status: 'pending' })
       await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
       expect(logMethods.warn).toHaveBeenCalledWith(
-        'Transaction approval timed out',
-        expect.anything(),
-      )
-    })
-
-    it('settles a signed result even without a sender tab', async () => {
-      vi.useFakeTimers()
-      const wrapped = await getWrappedListener(
-        { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        {},
-      )
-
-      fireResult(wrapped, { status: 'signed', bytes: 'b', signature: 's' })
-      await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
-
-      expect(browser.storage.onChanged.removeListener).toHaveBeenCalled()
-      expect(logMethods.warn).not.toHaveBeenCalledWith(
         'Transaction approval timed out',
         expect.anything(),
       )
@@ -797,16 +816,20 @@ describe('handleApprovePopup', () => {
           id: 'req-close',
           action: WalletStandardMessageTypes.SIGN_TRANSACTION,
         },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       await closeWindow(99)
       await vi.waitFor(() =>
-        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
-          type: 'sign_transaction_error',
-          error: 'The approval window was closed without a response',
-          id: 'req-close',
-        }),
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+          7,
+          {
+            type: 'sign_transaction_error',
+            error: 'The approval window was closed without a response',
+            id: 'req-close',
+          },
+          { documentId: 'doc-1' },
+        ),
       )
       await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
@@ -824,7 +847,7 @@ describe('handleApprovePopup', () => {
     it('uses a result the popup stored just before closing', async () => {
       await getWrappedListener(
         { id: 'req-race', action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
       vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
         transactionResult: {
@@ -838,12 +861,16 @@ describe('handleApprovePopup', () => {
       await closeWindow(99)
 
       await vi.waitFor(() =>
-        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
-          type: 'sign_success',
-          bytes: 'b',
-          signature: 's',
-          id: 'req-race',
-        }),
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+          7,
+          {
+            type: 'sign_success',
+            bytes: 'b',
+            signature: 's',
+            id: 'req-race',
+          },
+          { documentId: 'doc-1' },
+        ),
       )
       expect(mockRecordCount).toHaveBeenCalledWith(
         'vault_sign_requests_total',
@@ -861,7 +888,7 @@ describe('handleApprovePopup', () => {
           id: 'req-submit',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
       vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
         transactionResult: { ...MATCHING_BINDING, status: 'submitting' },
@@ -870,12 +897,16 @@ describe('handleApprovePopup', () => {
       await closeWindow(99)
 
       await vi.waitFor(() =>
-        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(7, {
-          type: 'sign_and_execute_transaction_error',
-          error:
-            'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.',
-          id: 'req-submit',
-        }),
+        expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+          7,
+          {
+            type: 'sign_and_execute_transaction_error',
+            error:
+              'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.',
+            id: 'req-submit',
+          },
+          { documentId: 'doc-1' },
+        ),
       )
       expect(mockRecordCount).toHaveBeenCalledWith(
         'vault_sign_requests_total',
@@ -891,7 +922,7 @@ describe('handleApprovePopup', () => {
       vi.useFakeTimers()
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, { status: 'submitting' })
@@ -903,7 +934,7 @@ describe('handleApprovePopup', () => {
     it('ignores other windows closing', async () => {
       await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       for (const listener of [...windowListeners]) listener(12)
@@ -920,7 +951,7 @@ describe('handleApprovePopup', () => {
     it('stops watching the window once the popup answers', async () => {
       const wrapped = await getWrappedListener(
         { action: WalletStandardMessageTypes.SIGN_TRANSACTION },
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
 
       fireResult(wrapped, { status: 'rejected', error: 'no' })
@@ -940,7 +971,10 @@ describe('handleApprovePopup', () => {
       ['rejected', 'rejected'],
       ['error', 'error'],
     ])('records %s as %s', async (status, outcome) => {
-      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      const wrapped = await getWrappedListener(signTx, {
+        tab: { id: 7 },
+        documentId: 'doc-1',
+      })
       fireResult(wrapped, {
         status,
         bytes: 'b',
@@ -960,7 +994,10 @@ describe('handleApprovePopup', () => {
       })
       await handleApprovePopup(
         signTx,
-        { tab: { id: 7 } } as Browser.runtime.MessageSender,
+        {
+          tab: { id: 7 },
+          documentId: 'doc-1',
+        } as Browser.runtime.MessageSender,
         vi.fn(),
       )
       expect(mockRecordCount).toHaveBeenCalledWith(
@@ -975,7 +1012,7 @@ describe('handleApprovePopup', () => {
           id: 'm2',
           action: WalletStandardMessageTypes.SIGN_AND_EXECUTE_TRANSACTION,
         } as WalletActionMessage,
-        { tab: { id: 7 } },
+        { tab: { id: 7 }, documentId: 'doc-1' },
       )
       fireResult(wrapped, {
         status: 'signed_and_executed',
@@ -999,7 +1036,10 @@ describe('handleApprovePopup', () => {
     it('treats a rejected result like an error for the dApp reply', async () => {
       const sendMessage = vi.fn(async () => undefined)
       installBrowserMock(storageListeners, sendMessage)
-      const wrapped = await getWrappedListener(signTx, { tab: { id: 7 } })
+      const wrapped = await getWrappedListener(signTx, {
+        tab: { id: 7 },
+        documentId: 'doc-1',
+      })
       fireResult(wrapped, { status: 'rejected', error: 'User rejected' })
       expect(sendMessage).toHaveBeenCalledWith(
         7,
@@ -1007,6 +1047,7 @@ describe('handleApprovePopup', () => {
           type: 'sign_transaction_error',
           error: 'User rejected',
         }),
+        { documentId: 'doc-1' },
       )
     })
   })
