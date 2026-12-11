@@ -265,7 +265,7 @@ describe('handleSponsoredTransaction', () => {
     mocks.getJwt.mockResolvedValue({ id_token: 'id-token' })
     mocks.getApiContext.mockReturnValue({
       apiBaseUrl: 'https://api.test',
-      tenant: 'stillness',
+      tenant: 'tiaki',
     })
     mocks.getUserForNetwork.mockResolvedValue({
       profile: { sui_address: SENDER },
@@ -347,13 +347,23 @@ describe('handleSponsoredTransaction', () => {
     vi.unstubAllGlobals()
   })
 
-  it('skips byte verification when the tenant has no known world packages', async () => {
+  it('refuses before calling the gateway when the tenant has no known world packages', async () => {
+    mocks.getApiContext.mockReturnValue({
+      apiBaseUrl: 'https://api.test',
+      tenant: 'stillness',
+    })
+
     await handleSponsoredTransaction(message, fromTab, vi.fn())
 
-    const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
-    expect(context).not.toHaveProperty('expectedSender')
-    expect(context).not.toHaveProperty('suiGrpcClient')
-    expect(mocks.getUserForNetwork).not.toHaveBeenCalled()
+    expect(mocks.fetchUnsignedSponsoredTransaction).not.toHaveBeenCalled()
+    expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      error:
+        'Sponsored transactions are not available on this server yet: the transaction cannot be verified',
+      id: 'sp1',
+    })
   })
 
   it('verifies the prepared bytes against the account when the tenant has world packages', async () => {
@@ -645,7 +655,7 @@ describe('handleSponsoredTransaction', () => {
       sponsoredAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
       manifestId: MANIFEST_ID,
       characterIds: [10, 11],
-      tenant: 'stillness',
+      tenant: 'tiaki',
     })
     expect(pendingAction).not.toHaveProperty('entityId')
   })

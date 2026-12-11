@@ -51,6 +51,10 @@ const log = createLogger()
 const WORLD_PACKAGE_LOOKUP_FAILED_ERROR =
   'Could not check the transaction against the world contracts; please try again'
 
+// Sent to the dApp when wallet-core has no world packages for the tenant.
+const UNVERIFIABLE_TENANT_ERROR =
+  'Sponsored transactions are not available on this server yet: the transaction cannot be verified'
+
 // wallet-core pins world packages from its testnet MVR cache for every
 // tenant, so their upgrades are looked up on testnet whatever the account's
 // chain. One client serves the whole background worker.
@@ -174,16 +178,15 @@ function pendingDetails(
   }
 }
 
-// The account the prepared bytes must be sent from, when wallet-core knows the
-// tenant's world packages; undefined otherwise. Verification then throws if
-// the tenant's ObjectRegistry is unknown. Throws when verification applies but
-// the account can't be resolved.
+// The account the prepared bytes must be sent from. Throws when wallet-core
+// doesn't know the tenant's world packages, so the bytes can't be verified, or
+// when the account can't be resolved.
 async function resolveExpectedSender(
   chain: SuiChain,
   tenant: string,
-): Promise<string | undefined> {
+): Promise<string> {
   if (getTenantWorldPackageIds(tenant as TenantId).length === 0) {
-    return undefined
+    throw new Error(UNVERIFIABLE_TENANT_ERROR)
   }
   const address = (await getUserForNetwork(chain))?.profile.sui_address
   if (typeof address !== 'string' || !address) {
