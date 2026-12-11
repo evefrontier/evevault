@@ -22,6 +22,8 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     hasPending,
     loadingMessage,
     error,
+    requireAcknowledgement,
+    acknowledgementLabel,
     onApprove,
     onReject,
   }: {
@@ -29,12 +31,17 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     hasPending: boolean
     loadingMessage: string
     error: string | null
+    requireAcknowledgement?: boolean
+    acknowledgementLabel?: string
     onApprove?: () => void
     onReject?: () => void
   }) => (
     <div>
       {!hasPending ? <span>{loadingMessage}</span> : children}
       {error && <span data-testid="error">{error}</span>}
+      {requireAcknowledgement && (
+        <span data-testid="ack-required">{acknowledgementLabel}</span>
+      )}
       <button data-testid="approve-btn" type="button" onClick={onApprove}>
         Approve
       </button>
@@ -155,17 +162,36 @@ describe('SignPersonalMessage', () => {
     expect(screen.getByText(text)).toBeInTheDocument()
   })
 
-  it('falls back to byte-count label for non-UTF-8 binary content', async () => {
-    // Invalid UTF-8: lone continuation byte
-    const message = new Uint8Array([0x80, 0x81, 0x82])
+  it('does not ask for acknowledgement for a readable message', async () => {
     stubPending({
       windowId: 1,
       requestId: 'r1',
-      message,
+      message: new TextEncoder().encode('Sign in to Example\nNonce: 1'),
       account: { address: '0xabc' },
     })
     await renderSignPersonalMessage()
-    expect(screen.getByText(/\[binary message, 3 bytes\]/)).toBeInTheDocument()
+    expect(screen.getByText('Message')).toBeInTheDocument()
+    expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['bytes that are not UTF-8', [0x80, 0x81, 0x82], '80 81 82'],
+    ['text with control characters', [0x68, 0x69, 0x00, 0x1b], '68 69 00 1b'],
+  ])('shows %s as hex and asks for acknowledgement', async (_label, bytes, hex) => {
+    stubPending({
+      windowId: 1,
+      requestId: 'r1',
+      message: new Uint8Array(bytes),
+      account: { address: '0xabc' },
+    })
+    await renderSignPersonalMessage()
+    expect(screen.getByText(hex)).toBeInTheDocument()
+    expect(
+      screen.getByText('Message (not text, shown as hex)'),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('ack-required')).toHaveTextContent(
+      'not readable text',
+    )
   })
 })
 
