@@ -275,6 +275,7 @@ describe('handleSponsoredTransaction', () => {
     windowListeners = []
     vi.stubGlobal('browser', {
       windows: {
+        get: vi.fn(async () => ({})),
         onRemoved: {
           addListener: vi.fn((fn: (windowId: number) => void) => {
             windowListeners.push(fn)
@@ -362,6 +363,24 @@ describe('handleSponsoredTransaction', () => {
     expect(context.expectedSender).toBe(SENDER)
     expect(context.suiGrpcClient).toBeDefined()
     expect(context.getApiGatewayUrl('v2/x')).toBe('https://api.test/v2/x')
+  })
+
+  it('refuses before calling the gateway while another approval is open', async () => {
+    vi.mocked(browser.storage.local.get).mockResolvedValue({
+      pendingAction: { windowId: 5, requestId: 'r0', timestamp: Date.now() },
+    })
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.fetchUnsignedSponsoredTransaction).not.toHaveBeenCalled()
+    expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+    expect(browser.storage.local.set).not.toHaveBeenCalled()
+    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      type: 'sign_sponsored_transaction_error',
+      error:
+        'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
+      id: 'sp1',
+    })
   })
 
   it('refuses when verification applies but the account cannot be resolved', async () => {
