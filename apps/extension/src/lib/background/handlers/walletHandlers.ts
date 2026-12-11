@@ -1,4 +1,5 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
+import { getStoredChain } from '@evevault/shared/auth'
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
@@ -34,10 +35,13 @@ function getSignErrorType(action: string): SigningErrorType {
   return 'sign_error'
 }
 
-function getRequestedChain(message: WalletActionMessage): SuiChain | undefined {
+// The chain the request names, or the vault's current chain when it names none.
+async function getRequestedChain(
+  message: WalletActionMessage,
+): Promise<SuiChain> {
   return typeof message.chain === 'string'
     ? (message.chain as SuiChain)
-    : undefined
+    : getStoredChain()
 }
 
 function getImmediateSigningErrorType(action: string): SigningErrorType {
@@ -145,7 +149,7 @@ async function handleApprovePopup(
     const senderTabId = sender.tab?.id
     const permission = await requireSigningPermission(
       sender,
-      getRequestedChain(message),
+      await getRequestedChain(message),
     )
     if (!permission.allowed) {
       recordSignOutcome(signAction, 'no_permission')

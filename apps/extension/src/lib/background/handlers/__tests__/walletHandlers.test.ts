@@ -51,6 +51,10 @@ vi.mock('@/lib/background/services/dappPermissions', () => ({
   requireDappPermission: mockRequireDappPermission,
 }))
 
+vi.mock('@evevault/shared/auth', () => ({
+  getStoredChain: async () => 'sui:devnet',
+}))
+
 vi.mock('@evevault/shared/telemetry', () => ({
   recordCount: mockRecordCount,
   recordDuration: mockRecordDuration,
@@ -168,6 +172,43 @@ describe('handleApprovePopup', () => {
         error: 'Connect this site to EVE Vault before requesting a signature.',
         id: 'req-denied',
       })
+    })
+
+    it('checks permission on the chain the request names', async () => {
+      const sender = { tab: { id: 42 } } as Browser.runtime.MessageSender
+
+      await handleApprovePopup(
+        {
+          id: 'req-chain',
+          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+          chain: 'sui:testnet',
+        },
+        sender,
+        vi.fn(),
+      )
+
+      expect(mockRequireDappPermission).toHaveBeenCalledWith(
+        sender,
+        'sui:testnet',
+      )
+    })
+
+    it("checks permission on the vault's current chain when the request names none", async () => {
+      const sender = { tab: { id: 42 } } as Browser.runtime.MessageSender
+
+      await handleApprovePopup(
+        {
+          id: 'req-no-chain',
+          action: WalletStandardMessageTypes.SIGN_TRANSACTION,
+        },
+        sender,
+        vi.fn(),
+      )
+
+      expect(mockRequireDappPermission).toHaveBeenCalledWith(
+        sender,
+        'sui:devnet',
+      )
     })
   })
 
