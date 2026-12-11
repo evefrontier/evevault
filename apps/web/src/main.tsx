@@ -11,6 +11,7 @@ import './styles/index.css'
 import { Button, ToastProvider } from '@evevault/shared/components'
 import { createLogger, renderBootError } from '@evevault/shared/utils'
 import { requestPersistentStorage } from '@/lib/persistentStorage'
+import { registerServiceWorker } from '@/lib/serviceWorker'
 import { initWebTelemetry } from '@/lib/telemetry'
 
 const log = createLogger()
@@ -23,6 +24,9 @@ applyTheme('dark')
 void requestPersistentStorage()
 
 initWebTelemetry()
+
+// The build has a service worker; the dev server does not.
+if (import.meta.env.PROD) registerServiceWorker()
 
 // Error boundary component
 class ErrorBoundary extends React.Component<
