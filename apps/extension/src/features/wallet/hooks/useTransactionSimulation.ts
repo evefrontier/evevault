@@ -22,6 +22,9 @@ export type SimulationState =
   | { status: 'ready'; simulation: TransactionSimulation }
   | { status: 'unavailable'; reason?: string } // Transport/build failure — outcome unknown
 
+/** How long a simulation may take before its outcome counts as unavailable. */
+export const SIMULATION_TIMEOUT_MS = 15_000
+
 /** Acknowledgement shown when the outcome could not be simulated. */
 export const SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT =
   'The outcome of this transaction could not be simulated. I want to approve it anyway.'
@@ -135,8 +138,20 @@ export function useTransactionSimulation({
 
     const runId = ++runIdRef.current
     setState({ status: 'loading' })
+    // A run that hasn't answered in time is discarded and reported as
+    // unavailable, so Approve doesn't wait on it forever.
+    const timeoutId = setTimeout(() => {
+      if (runId !== runIdRef.current) return
+      runIdRef.current++
+      log.warn('Transaction simulation timed out')
+      setState({ status: 'unavailable', reason: 'Simulation timed out' })
+    }, SIMULATION_TIMEOUT_MS)
+    const cancel = () => {
+      clearTimeout(timeoutId)
+      runIdRef.current++
+    }
     // Wait for the stored tenant before simulating.
-    if (tenantId === null || coinMetadataResolver === null) return
+    if (tenantId === null || coinMetadataResolver === null) return cancel
 
     const run = async () => {
       try {
@@ -174,11 +189,9 @@ export function useTransactionSimulation({
       }
     }
 
-    void run()
+    void run().finally(() => clearTimeout(timeoutId))
     // Discard this run's result if a newer one starts (e.g. network switch).
-    return () => {
-      runIdRef.current++
-    }
+    return cancel
   }, [
     payload,
     mode,
