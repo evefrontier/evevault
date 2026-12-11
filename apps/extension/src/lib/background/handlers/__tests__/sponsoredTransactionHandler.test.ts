@@ -1,5 +1,6 @@
 import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
+  clearWorldPackageVersionCache,
   deriveEntityObjectId,
   type EntityDerivation,
   getTenantEntityDerivation,
@@ -35,6 +36,7 @@ const { mocks, logMethods } = vi.hoisted(() => ({
     recordCount: vi.fn(),
     recordDuration: vi.fn(),
     getTelemetryRequestHeaders: vi.fn((): Record<string, string> => ({})),
+    listPackageVersions: vi.fn(),
   },
   logMethods: {
     info: vi.fn(),
@@ -60,6 +62,13 @@ vi.mock('@evevault/shared/auth', () => ({
   getJwt: mocks.getJwt,
   getStoredChain: async () => 'sui:testnet',
   getUserForNetwork: mocks.getUserForNetwork,
+}))
+
+vi.mock('@evevault/shared/sui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/sui')>()),
+  createSuiClient: () => ({
+    movePackageService: { listPackageVersions: mocks.listPackageVersions },
+  }),
 }))
 
 vi.mock('@evevault/shared/telemetry', () => ({
@@ -336,6 +345,7 @@ describe('handleSponsoredTransaction', () => {
 
     const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
     expect(context).not.toHaveProperty('expectedSender')
+    expect(context).not.toHaveProperty('suiGrpcClient')
     expect(mocks.getUserForNetwork).not.toHaveBeenCalled()
   })
 
@@ -350,6 +360,7 @@ describe('handleSponsoredTransaction', () => {
     expect(mocks.getUserForNetwork).toHaveBeenCalledWith('sui:testnet')
     const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
     expect(context.expectedSender).toBe(SENDER)
+    expect(context.suiGrpcClient).toBeDefined()
     expect(context.getApiGatewayUrl('v2/x')).toBe('https://api.test/v2/x')
   })
 
@@ -374,6 +385,13 @@ describe('handleSponsoredTransaction', () => {
   describe('with wallet-core verifying gateway bytes', () => {
     const SPONSOR = `0x${'b'.repeat(64)}`
     const [WORLD_PACKAGE] = getTenantWorldPackageIds(TenantId.TIAKI)
+    const UPGRADED = `0x${'e'.repeat(64)}`
+    const STRANGER = `0x${'f'.repeat(64)}`
+    // Each package's versions as the fullnode reports them.
+    const LINEAGES: Record<string, string[]> = {
+      [UPGRADED]: [WORLD_PACKAGE, UPGRADED],
+      [STRANGER]: [STRANGER],
+    }
     const tiakiToken = `e30.${btoa(JSON.stringify({ tenant: 'tiaki' }))}.sig`
 
     const entityObjectId = (entityId: string) =>
@@ -428,6 +446,18 @@ describe('handleSponsoredTransaction', () => {
         apiBaseUrl: 'https://api.test',
         tenant: 'tiaki',
       })
+      // wallet-core caches lineage answers for the whole module.
+      clearWorldPackageVersionCache()
+      mocks.listPackageVersions.mockImplementation(
+        async ({ packageId }: { packageId: string }) => ({
+          response: {
+            versions: (LINEAGES[packageId] ?? []).map((id, i) => ({
+              packageId: id,
+              version: BigInt(i + 1),
+            })),
+          },
+        }),
+      )
     })
 
     afterEach(() => {
@@ -448,6 +478,45 @@ describe('handleSponsoredTransaction', () => {
 
       expect(mocks.openPopupWindow).toHaveBeenCalled()
       expect(browser.storage.local.set).toHaveBeenCalled()
+      expect(mocks.listPackageVersions).not.toHaveBeenCalled()
+    })
+
+    it('opens the popup for bytes that call an upgrade of a world package', async () => {
+      stubGateway(
+        await gatewayBytes({
+          target: `${UPGRADED}::power_grid::set_power_grid`,
+        }),
+      )
+
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+      expect(mocks.listPackageVersions).toHaveBeenCalledWith(
+        { packageId: UPGRADED },
+        expect.anything(),
+      )
+      expect(mocks.openPopupWindow).toHaveBeenCalled()
+    })
+
+    it('logs a failed world package lookup and rejects the bytes', async () => {
+      mocks.listPackageVersions.mockRejectedValue(new Error('unavailable'))
+      stubGateway(
+        await gatewayBytes({
+          target: `${UPGRADED}::power_grid::set_power_grid`,
+        }),
+      )
+
+      await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+      expect(logMethods.warn).toHaveBeenCalledWith(
+        'World package lookup failed; unpinned packages are refused',
+        { error: expect.any(Error) },
+      )
+      expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+      expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+        type: 'sign_sponsored_transaction_error',
+        error: expect.stringContaining('which is not a world package'),
+        id: 'sp1',
+      })
     })
 
     it.each([
@@ -464,6 +533,11 @@ describe('handleSponsoredTransaction', () => {
       [
         'a call outside the world packages',
         { target: '0x2::transfer::public_transfer' },
+        'which is not a world package',
+      ],
+      [
+        'a call to a package that is no version of a world package',
+        { target: `${STRANGER}::power_grid::set_power_grid` },
         'which is not a world package',
       ],
     ])('rejects bytes with %s before opening the popup', async (_, bytes, error) => {

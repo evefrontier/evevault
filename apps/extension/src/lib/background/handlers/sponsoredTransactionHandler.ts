@@ -20,13 +20,14 @@ import {
   getStoredChain,
   getUserForNetwork,
 } from '@evevault/shared/auth'
+import { createSuiClient } from '@evevault/shared/sui'
 import {
   getTelemetryRequestHeaders,
   recordCount,
   recordDuration,
 } from '@evevault/shared/telemetry'
 import { createLogger } from '@evevault/shared/utils'
-import type { SuiChain } from '@mysten/wallet-standard'
+import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
@@ -42,8 +43,10 @@ import { requireSigningPermission } from './signingPermissions'
 const log = createLogger()
 
 // Builds the wallet-core API context. With `expectedSender` set, wallet-core
-// rejects prepared bytes that don't do what was requested. Requests carry the
-// usage-statistics headers when consent is granted.
+// rejects prepared bytes that don't do what was requested, and asks the
+// fullnode whether a package it does not pin is an upgrade of a pinned world
+// package (always testnet, where wallet-core resolves world packages).
+// Requests carry the usage-statistics headers when consent is granted.
 function sponsoredApiContext(
   apiBaseUrl: string,
   idToken: string,
@@ -52,7 +55,14 @@ function sponsoredApiContext(
   return {
     getApiGatewayUrl: (path) => `${apiBaseUrl}/${path}`,
     getApiGatewayToken: () => idToken,
-    ...(expectedSender !== undefined && { expectedSender }),
+    ...(expectedSender !== undefined && {
+      expectedSender,
+      suiGrpcClient: createSuiClient(SUI_TESTNET_CHAIN),
+      onWorldPackageLookupError: (error: unknown) =>
+        log.warn('World package lookup failed; unpinned packages are refused', {
+          error,
+        }),
+    }),
     fetch: (input, init) => {
       const headers = new Headers(init?.headers)
       for (const [name, value] of Object.entries(
