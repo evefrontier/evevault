@@ -33,7 +33,7 @@
     },
     "apps/extension": {
       "name": "@evevault/extension",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@evevault/shared": "workspace:*",
         "@mysten/sui": "^3.1.1",
@@ -56,7 +56,7 @@
     },
     "apps/web": {
       "name": "@evevault/web",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@evevault/shared": "workspace:*",
         "@tanstack/react-query": "^5.102.8",
@@ -81,7 +81,7 @@
     },
     "packages/shared": {
       "name": "@evevault/shared",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@mysten/signers": "^2.0.4",
         "@wxt-dev/browser": "0.2.5",

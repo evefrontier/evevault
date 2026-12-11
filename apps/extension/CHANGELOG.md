@@ -1,5 +1,14 @@
 # @evevault/extension
 
+## 0.1.4
+
+### Patch Changes
+
+- add statistics
+- bump wallet-core to 0.2.1-alpha.5 and follow world contract upgrades
+- Updated dependencies
+  - @evevault/shared@0.1.4
+
 ## 0.1.3
 
 ### Patch Changes
