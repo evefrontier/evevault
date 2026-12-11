@@ -124,6 +124,8 @@ function stubSigning(overrides: Record<string, unknown> = {}) {
   })
 }
 
+const SUCCESS_STATE = { status: 'ready', simulation: { status: 'success' } }
+
 // A serialized transaction with no commands.
 const PLAIN_TRANSACTION = new Transaction().serialize()
 
@@ -282,6 +284,51 @@ describe('SignTransactionFlow', () => {
     expect(screen.getByTestId('ack-required')).toHaveTextContent(
       'could not be simulated',
     )
+  })
+
+  it('warns and requires acknowledgement when the dApp set a gas budget above 1 SUI', () => {
+    const transaction = new Transaction()
+    transaction.setGasBudget(50_000_000_000n)
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: transaction.serialize(),
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.getByTestId('high-gas-budget')).toHaveTextContent('50 SUI')
+    expect(screen.getByTestId('ack-required')).toHaveTextContent(
+      'up to 50 SUI on gas',
+    )
+  })
+
+  it.each([
+    ['no gas budget', undefined],
+    ['a gas budget of 1 SUI', 1_000_000_000n],
+  ])('does not warn about gas when the dApp set %s', (_label, budget) => {
+    const transaction = new Transaction()
+    if (budget !== undefined) transaction.setGasBudget(budget)
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: transaction.serialize(),
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.queryByTestId('high-gas-budget')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
   })
 
   it('does not require acknowledgement when the simulation succeeds', () => {

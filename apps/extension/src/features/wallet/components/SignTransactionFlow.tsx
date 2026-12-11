@@ -21,6 +21,7 @@ import {
   ADDRESS_ALIAS_SIGNING_BLOCKED,
   transactionContainsAddressAliasCall,
 } from '../aliasCallGuard'
+import { highGasBudgetSui } from '../gasBudgetGuard'
 import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
 import { SignRequestView } from './SignRequestView'
 import { TransactionRiskPanel } from './TransactionRiskPanel'
@@ -92,6 +93,9 @@ export function SignTransactionFlow({
     simulation,
   )
   const needsRiskAck = requiresAcknowledgement(riskFindings)
+  // A gas budget far above a normal fee, set by the dApp.
+  const highGasBudget =
+    typeof transaction === 'string' ? highGasBudgetSui(transaction) : null
 
   const tabs: ApprovalTab[] = pendingTransaction
     ? [
@@ -145,7 +149,10 @@ export function SignTransactionFlow({
         accountAddress={senderAddress ?? pendingTransaction?.account?.address}
         requestKind={title}
         requireAcknowledgement={
-          needsRiskAck || predictedFailure || simulationUnavailable
+          needsRiskAck ||
+          predictedFailure ||
+          simulationUnavailable ||
+          highGasBudget !== null
         }
         acknowledgementLabel={
           needsRiskAck
@@ -154,7 +161,9 @@ export function SignTransactionFlow({
               ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
               : simulationUnavailable
                 ? SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT
-                : undefined
+                : highGasBudget !== null
+                  ? `This transaction can spend up to ${highGasBudget} SUI on gas. I want to approve it anyway.`
+                  : undefined
         }
         approvePending={simulationPending}
         onApprove={handleApprove}
@@ -162,6 +171,16 @@ export function SignTransactionFlow({
       >
         {pendingTransaction && (
           <div className="flex w-full flex-col items-center gap-2">
+            {highGasBudget !== null && (
+              <div
+                className="w-[320px] max-w-[88vw] rounded border border-critical bg-critical/50 p-2 text-xs"
+                role="alert"
+                data-testid="high-gas-budget"
+              >
+                This site set a gas budget of {highGasBudget} SUI, far above a
+                normal fee.
+              </div>
+            )}
             <ApprovalTabs
               tabs={tabs}
               initialId={
