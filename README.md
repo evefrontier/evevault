@@ -45,7 +45,7 @@ See [docs/RELEASE_EXTENSION.md](./docs/RELEASE_EXTENSION.md).
 
 ## Requirements
 
-- Node.js (see [`.nvmrc`](./.nvmrc), currently 25.x)
+- Node.js (see [`.nvmrc`](./.nvmrc), currently 26.x)
 - [Bun](https://bun.sh/) (package manager used in this repo; pinned via `packageManager` in `package.json`)
 - FusionAuth public OAuth application with PKCE enabled
 
