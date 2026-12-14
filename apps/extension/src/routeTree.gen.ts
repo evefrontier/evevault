@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as AddTokenRouteImport } from "./routes/add-token"
 import { Route as AddressAliasesRouteImport } from "./routes/address-aliases"
+import { Route as ConnectedSitesRouteImport } from "./routes/connected-sites"
 import { Route as LocalnetSettingsRouteImport } from "./routes/localnet-settings"
 import { Route as SendTokenRouteImport } from "./routes/send-token"
 import { Route as TransactionsRouteImport } from "./routes/transactions"
@@ -29,6 +30,11 @@ const AddTokenRoute = AddTokenRouteImport.update({
 const AddressAliasesRoute = AddressAliasesRouteImport.update({
   id: "/address-aliases",
   path: "/address-aliases",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectedSitesRoute = ConnectedSitesRouteImport.update({
+  id: "/connected-sites",
+  path: "/connected-sites",
   getParentRoute: () => rootRouteImport,
 } as any)
 const LocalnetSettingsRoute = LocalnetSettingsRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/add-token": typeof AddTokenRoute
   "/address-aliases": typeof AddressAliasesRoute
+  "/connected-sites": typeof ConnectedSitesRoute
   "/localnet-settings": typeof LocalnetSettingsRoute
   "/send-token": typeof SendTokenRoute
   "/transactions": typeof TransactionsRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/add-token": typeof AddTokenRoute
   "/address-aliases": typeof AddressAliasesRoute
+  "/connected-sites": typeof ConnectedSitesRoute
   "/localnet-settings": typeof LocalnetSettingsRoute
   "/send-token": typeof SendTokenRoute
   "/transactions": typeof TransactionsRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   "/": typeof IndexRoute
   "/add-token": typeof AddTokenRoute
   "/address-aliases": typeof AddressAliasesRoute
+  "/connected-sites": typeof ConnectedSitesRoute
   "/localnet-settings": typeof LocalnetSettingsRoute
   "/send-token": typeof SendTokenRoute
   "/transactions": typeof TransactionsRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | "/"
     | "/add-token"
     | "/address-aliases"
+    | "/connected-sites"
     | "/localnet-settings"
     | "/send-token"
     | "/transactions"
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | "/"
     | "/add-token"
     | "/address-aliases"
+    | "/connected-sites"
     | "/localnet-settings"
     | "/send-token"
     | "/transactions"
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | "/"
     | "/add-token"
     | "/address-aliases"
+    | "/connected-sites"
     | "/localnet-settings"
     | "/send-token"
     | "/transactions"
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AddTokenRoute: typeof AddTokenRoute
   AddressAliasesRoute: typeof AddressAliasesRoute
+  ConnectedSitesRoute: typeof ConnectedSitesRoute
   LocalnetSettingsRoute: typeof LocalnetSettingsRoute
   SendTokenRoute: typeof SendTokenRoute
   TransactionsRoute: typeof TransactionsRoute
@@ -129,6 +142,13 @@ declare module "@tanstack/react-router" {
       path: "/address-aliases"
       fullPath: "/address-aliases"
       preLoaderRoute: typeof AddressAliasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/connected-sites": {
+      id: "/connected-sites"
+      path: "/connected-sites"
+      fullPath: "/connected-sites"
+      preLoaderRoute: typeof ConnectedSitesRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/localnet-settings": {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AddTokenRoute: AddTokenRoute,
   AddressAliasesRoute: AddressAliasesRoute,
+  ConnectedSitesRoute: ConnectedSitesRoute,
   LocalnetSettingsRoute: LocalnetSettingsRoute,
   SendTokenRoute: SendTokenRoute,
   TransactionsRoute: TransactionsRoute,

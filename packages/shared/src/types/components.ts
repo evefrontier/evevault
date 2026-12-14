@@ -195,6 +195,8 @@ export interface HeaderMobileProps {
   onTransactionsClick?: () => void
   /** Callback when "Manage Address Aliases" menu item is clicked */
   onAddressAliasesClick?: () => void
+  /** Callback when "Connected Sites" menu item is clicked */
+  onConnectedSitesClick?: () => void
   /** When true, show "Sign and submit test" (when callbacks provided) */
   showDevActions?: boolean
   /** Callback when "Dev mode" toggle menu item is clicked (may be async). */

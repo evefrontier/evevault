@@ -19,6 +19,9 @@ export type DappPermissionResult =
   | { allowed: true; context: DappRequestContext }
   | { allowed: false; error: string; context?: DappRequestContext }
 
+/** A site the user has connected, as listed in the vault. */
+export type ConnectedSite = DappRequestContext & { chains: SuiChain[] }
+
 export type DappPermissionRevocationResult =
   | { ok: true; context: DappRequestContext; hadPermission: boolean }
   | { ok: false; error: string }
@@ -258,5 +261,33 @@ export async function revokeDappPermission(
       store: remainingPermissions,
       result: { ok: true, context, hadPermission: true },
     }
+  })
+}
+
+/** Every connected site, most recently connected first. */
+export async function listConnectedSites(): Promise<ConnectedSite[]> {
+  const permissions = await permissionStoreUpdateQueue.then(readPermissionStore)
+  return Object.values(permissions)
+    .sort((a, b) => b.connectedAt - a.connectedAt)
+    .map((record) => ({ ...toRequestContext(record), chains: record.chains }))
+}
+
+/**
+ * Removes the stored permission of each given origin, or of every origin when
+ * none are given. Returns the origins that were connected.
+ */
+export async function revokeConnectedSites(
+  origins?: string[],
+): Promise<string[]> {
+  return updatePermissionStore((permissions) => {
+    const revoked = (origins ?? Object.keys(permissions)).filter(
+      (origin) => origin in permissions,
+    )
+    const store = Object.fromEntries(
+      Object.entries(permissions).filter(
+        ([origin]) => !revoked.includes(origin),
+      ),
+    )
+    return { store, result: revoked }
   })
 }

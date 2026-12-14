@@ -341,12 +341,15 @@ export function handleWindowMessage(event: MessageEvent) {
 
 export function forwardToPage(message: Record<string, unknown>) {
   if (!isAllowedExtensionMessage(message)) return
+  // An event addressed to one origin is dropped by frames of any other.
+  const { origin, ...forwarded } = message
+  if (origin !== undefined && origin !== getPageTargetOrigin()) return
 
   const id = (message.id as string) || undefined
   const type = (message.type as string) || ''
   // Spread first so the forwarded message can never override the authenticity
   // marker (__from) or the normalized id/type the page relies on.
-  postToPage({ ...message, __from: 'Eve Vault', id, type })
+  postToPage({ ...forwarded, __from: 'Eve Vault', id, type })
 }
 
 export default defineContentScript({

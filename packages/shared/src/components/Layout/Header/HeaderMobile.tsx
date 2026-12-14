@@ -64,6 +64,7 @@ interface DropdownItemsParams {
   devHandlers: Partial<Record<DevActionHandlerKey, () => void>>
   onTransactionsClick?: () => void
   onAddressAliasesClick?: () => void
+  onConnectedSitesClick?: () => void
   version?: string
   unlockRemainingLabel?: string
   copy: (value: string) => void
@@ -98,6 +99,7 @@ const buildDropdownItems = ({
   devHandlers,
   onTransactionsClick,
   onAddressAliasesClick,
+  onConnectedSitesClick,
   version,
   unlockRemainingLabel,
   copy,
@@ -141,6 +143,14 @@ const buildDropdownItems = ({
     items.push({
       label: 'Manage Address Aliases',
       onClick: onAddressAliasesClick,
+    })
+  }
+
+  // Connected Sites (optional)
+  if (onConnectedSitesClick) {
+    items.push({
+      label: 'Connected Sites',
+      onClick: onConnectedSitesClick,
     })
   }
 
@@ -203,6 +213,7 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
   identicon = 0,
   onTransactionsClick,
   onAddressAliasesClick,
+  onConnectedSitesClick,
   showDevActions = false,
   onDevModeToggle,
   onSignSubmitTxClick,
@@ -239,6 +250,7 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
         },
         onTransactionsClick,
         onAddressAliasesClick,
+        onConnectedSitesClick,
         version,
         unlockRemainingLabel,
         copy,
@@ -248,6 +260,7 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
     [
       onTransactionsClick,
       onAddressAliasesClick,
+      onConnectedSitesClick,
       showDevActions,
       onDevModeToggle,
       telemetryGranted,
