@@ -126,6 +126,20 @@ describe('SignRequestView', () => {
     expect(screen.getByRole('button', { name: 'Signing...' })).toBeDisabled()
   })
 
+  it('asks for a fresh acknowledgement when the acknowledgement changes', () => {
+    const props = defaultProps({ requireAcknowledgement: true })
+    const { rerender } = render(
+      <SignRequestView {...props} acknowledgementLabel="First risk" />,
+    )
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+
+    rerender(<SignRequestView {...props} acknowledgementLabel="Second risk" />)
+
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+  })
+
   it('Approve is enabled when requireAcknowledgement is false', () => {
     render(
       <SignRequestView {...defaultProps({ requireAcknowledgement: false })} />,

@@ -29,10 +29,14 @@ function toMessageBytes(
 const BINARY_MESSAGE_ACKNOWLEDGEMENT =
   'This message is not readable text. I want to sign it anyway.'
 
-// True for control characters other than tab, line feed and carriage return.
-function isUnprintable(char: string): boolean {
-  const code = char.charCodeAt(0)
-  return code === 0x7f || (code < 0x20 && ![0x09, 0x0a, 0x0d].includes(code))
+// Control and format characters, which are invisible or change how text is
+// laid out (C0 and C1 controls, bidi overrides, zero-width characters).
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u
+
+// True when the text has a hidden character other than tab, line feed or
+// carriage return.
+function hasHiddenCharacters(text: string): boolean {
+  return HIDDEN_CHARACTER.test(text.replace(/[\t\n\r]/g, ''))
 }
 
 /**
@@ -45,7 +49,7 @@ export function describeMessage(bytes: Uint8Array): {
 } {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    if (![...text].some(isUnprintable)) return { readable: true, display: text }
+    if (!hasHiddenCharacters(text)) return { readable: true, display: text }
   } catch {
     // Not UTF-8: shown as hex below.
   }

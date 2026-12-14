@@ -177,6 +177,9 @@ describe('SignPersonalMessage', () => {
   it.each([
     ['bytes that are not UTF-8', [0x80, 0x81, 0x82], '80 81 82'],
     ['text with control characters', [0x68, 0x69, 0x00, 0x1b], '68 69 00 1b'],
+    ['text with a C1 control', [0x68, 0xc2, 0x9b], '68 c2 9b'],
+    ['text with a bidi override', [0x68, 0xe2, 0x80, 0xae], '68 e2 80 ae'],
+    ['text with a zero-width space', [0x68, 0xe2, 0x80, 0x8b], '68 e2 80 8b'],
   ])('shows %s as hex and asks for acknowledgement', async (_label, bytes, hex) => {
     stubPending({
       windowId: 1,

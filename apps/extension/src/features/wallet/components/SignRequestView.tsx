@@ -127,7 +127,12 @@ export function SignRequestView({
   onReject,
   children,
 }: SignRequestViewProps) {
-  const [acknowledged, setAcknowledged] = useState(false)
+  // The acknowledgement the user ticked. A different label is a different
+  // risk, so it needs ticking again.
+  const [acknowledgedLabel, setAcknowledgedLabel] = useState<string | null>(
+    null,
+  )
+  const acknowledged = acknowledgedLabel === acknowledgementLabel
   // Keep Approve disabled until the keeper's lock state is confirmed, so a stale
   // unlocked flag can't let the user fire a sign the keeper will reject.
   const approveDisabled =
@@ -191,7 +196,9 @@ export function SignRequestView({
                 isChecked={acknowledged}
                 isDisabled={loading}
                 text={acknowledgementLabel}
-                onChange={setAcknowledged}
+                onChange={(checked) =>
+                  setAcknowledgedLabel(checked ? acknowledgementLabel : null)
+                }
                 containerStyle={{ maxWidth: 320 }}
               />
             )}
