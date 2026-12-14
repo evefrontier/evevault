@@ -1,3 +1,5 @@
 [install]
 # Only install package versions published at least 24 hours ago
 minimumReleaseAge = 86400
+# wallet-core is our own package: take its releases as soon as they are published
+minimumReleaseAgeExcludes = ["@evefrontier/wallet-core"]

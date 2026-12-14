@@ -9,14 +9,12 @@ updates:
       interval: daily
     allow:
       - dependency-name: "@evefrontier/wallet-core"
-    # bunfig.toml's minimumReleaseAge (86400) blocks installing a version
-    # younger than 24 h, measured from publish time. Dependabot's cooldown counts
-    # whole days on its own daily run, so 1 day could still pick a version a few
-    # hours short of that and open a PR whose install fails; 2 days leaves margin.
+    # bunfig.toml exempts wallet-core from minimumReleaseAge, so 1 day is
+    # Dependabot's minimum, not an install constraint.
     # zizmor wants 7+ days; this is our own first-party package, released from
     # evefrontier/wallet-core with npm provenance, and a week's delay would leave
     # consumers on stale world ids after every world redeploy.
     cooldown:
-      default-days: 2 # zizmor: ignore[dependabot-cooldown]
+      default-days: 1 # zizmor: ignore[dependabot-cooldown]
     commit-message:
       prefix: "chore(deps)"
