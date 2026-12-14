@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- Stillness (live) support: bump wallet-core to 0.2.1-alpha.6, which carries the live world ids, so sponsored transaction bytes are verified on Stillness too
+- Stillness (live) support: bump wallet-core to 0.3.0, which carries the live world ids, so sponsored transaction bytes are verified on Stillness too
 
 ## 0.1.4
 

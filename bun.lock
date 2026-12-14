@@ -5,7 +5,7 @@
     "": {
       "name": "eve-frontier-vault",
       "dependencies": {
-        "@evefrontier/wallet-core": "0.2.1-alpha.6",
+        "@evefrontier/wallet-core": "0.3.0",
         "@mysten/sui": "^3.1.1",
         "@mysten/wallet-standard": "^0.22.4",
         "jose": "6.0.12",
@@ -453,7 +453,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@evefrontier/wallet-core": ["@evefrontier/wallet-core@0.2.1-alpha.6", "", { "dependencies": { "@mysten/sui": "^3.0.1", "@mysten/wallet-standard": "^0.22.1", "@mysten/webcrypto-signer": "^0.3.1", "@scure/bip39": "^2.4.0" }, "peerDependencies": { "@ledgerhq/hw-transport-webhid": "^6.0.0", "@mysten/ledgerjs-hw-app-sui": "^0.9.1", "@mysten/signers": "^2.0.1" }, "optionalPeers": ["@ledgerhq/hw-transport-webhid", "@mysten/ledgerjs-hw-app-sui", "@mysten/signers"] }, "sha512-gayeITbZ/O4tm96xkJ0V5t4EAW+H33TxBcw+C/UlS744FLZRsx1k1PnJ3w9Ft62ANRglVtN/c79xesPhrPfwUg=="],
+    "@evefrontier/wallet-core": ["@evefrontier/wallet-core@0.3.0", "", { "dependencies": { "@mysten/sui": "^3.0.1", "@mysten/wallet-standard": "^0.22.1", "@mysten/webcrypto-signer": "^0.3.1", "@scure/bip39": "^2.4.0" }, "peerDependencies": { "@ledgerhq/hw-transport-webhid": "^6.0.0", "@mysten/ledgerjs-hw-app-sui": "^0.9.1", "@mysten/signers": "^2.0.1" }, "optionalPeers": ["@ledgerhq/hw-transport-webhid", "@mysten/ledgerjs-hw-app-sui", "@mysten/signers"] }, "sha512-LQhKN24SDOd6loVyksIR5b+zIUwZm+KHdKPMo2fi3kSJwAwoqPOQPdeLhhSZCTJkWqyFcdkTmYYGzrpJQuHzmw=="],
 
     "@evevault/extension": ["@evevault/extension@workspace:apps/extension"],
 
