@@ -5,6 +5,7 @@ import {
 } from '@evevault/shared/telemetry'
 import { createLogger, redactSensitive } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
+import { ConnectedSitesMessageTypes } from '@/features/wallet/connectedSites'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import { isDappSender, isExtensionSender } from '@/lib/background/senderGuard'
 import { revokeDappPermission } from '@/lib/background/services/dappPermissions'
@@ -21,6 +22,10 @@ import {
   handleExtLogin,
   handleWebUnlock,
 } from './authHandlers'
+import {
+  handleDisconnectSites,
+  handleListConnectedSites,
+} from './connectedSitesHandlers'
 import { handleSponsoredTransaction } from './sponsoredTransactionHandler'
 import {
   _handleClearZkProof,
@@ -251,6 +256,19 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
       recordObservation(m.observation)
       return undefined
     },
+  },
+  [routeKey('type', ConnectedSitesMessageTypes.LIST)]: {
+    access: 'extension',
+    handle: (m, _s, sr) =>
+      runAsyncRoute(
+        'handleListConnectedSites',
+        handleListConnectedSites(m, sr),
+      ),
+  },
+  [routeKey('type', ConnectedSitesMessageTypes.DISCONNECT)]: {
+    access: 'extension',
+    handle: (m, _s, sr) =>
+      runAsyncRoute('handleDisconnectSites', handleDisconnectSites(m, sr)),
   },
   [routeKey('type', VaultMessageTypes.UNLOCK_VAULT)]:
     vaultRoute(handleUnlockVault),

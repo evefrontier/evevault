@@ -106,6 +106,9 @@ export function AuthenticatedWalletView({
         onAddressAliasesClick={() =>
           navigate({ to: EXTENSION_ROUTES.ADDRESS_ALIASES })
         }
+        onConnectedSitesClick={() =>
+          navigate({ to: EXTENSION_ROUTES.CONNECTED_SITES })
+        }
         showDevActions={devMode}
         onDevModeToggle={onDevModeToggle}
         onSignSubmitTxClick={devMode ? onTestTransaction : undefined}

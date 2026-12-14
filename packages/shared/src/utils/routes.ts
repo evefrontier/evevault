@@ -42,6 +42,7 @@ export const EXTENSION_ROUTES = {
   SEND_TOKEN: '/send-token',
   TRANSACTIONS: '/transactions',
   ADDRESS_ALIASES: '/address-aliases',
+  CONNECTED_SITES: '/connected-sites',
   LOCALNET_SETTINGS: '/localnet-settings',
 } as const
 

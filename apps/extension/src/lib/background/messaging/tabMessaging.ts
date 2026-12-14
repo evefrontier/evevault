@@ -54,6 +54,8 @@ type ChangeEventMessage = {
   __from: 'Eve Vault'
   event: 'change'
   payload: unknown
+  /** When set, only frames of this origin pass the event to their page. */
+  origin?: string
 }
 
 /**
