@@ -1,4 +1,5 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
+import { getStoredChain } from '@evevault/shared/auth'
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
@@ -13,7 +14,12 @@ import {
   signOutcomeFor,
 } from '@/lib/background/telemetry/signTelemetry'
 import type { WalletActionMessage } from '@/lib/background/types'
-import { setPendingAction } from './approvalStorage'
+import {
+  APPROVAL_ALREADY_OPEN_ERROR,
+  beginApproval,
+  releaseApproval,
+  setPendingAction,
+} from './approvalStorage'
 import {
   APPROVAL_WINDOW_CLOSED_ERROR,
   APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR,
@@ -34,10 +40,13 @@ function getSignErrorType(action: string): SigningErrorType {
   return 'sign_error'
 }
 
-function getRequestedChain(message: WalletActionMessage): SuiChain | undefined {
+// The chain the request names, or the vault's current chain when it names none.
+async function getRequestedChain(
+  message: WalletActionMessage,
+): Promise<SuiChain> {
   return typeof message.chain === 'string'
     ? (message.chain as SuiChain)
-    : undefined
+    : getStoredChain()
 }
 
 function getImmediateSigningErrorType(action: string): SigningErrorType {
@@ -138,6 +147,7 @@ async function handleApprovePopup(
 ): Promise<boolean> {
   const { action } = message
   const signAction = signActionFor(action)
+  let claimed = false
 
   try {
     log.info('Wallet action request received', { action: message.action })
@@ -145,7 +155,7 @@ async function handleApprovePopup(
     const senderTabId = sender.tab?.id
     const permission = await requireSigningPermission(
       sender,
-      getRequestedChain(message),
+      await getRequestedChain(message),
     )
     if (!permission.allowed) {
       recordSignOutcome(signAction, 'no_permission')
@@ -162,6 +172,13 @@ async function handleApprovePopup(
       })
       return false
     }
+
+    // One approval at a time, so a second request can't replace the one the
+    // user is looking at.
+    if (!(await beginApproval())) {
+      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
+    }
+    claimed = true
 
     const windowId = await openPopupWindow(action)
 
@@ -243,6 +260,7 @@ async function handleApprovePopup(
     return true
   } catch (error) {
     log.error('Transaction signing failed', error)
+    if (claimed) releaseApproval()
     recordSignOutcome(signAction, 'error')
     const errorMessage = toErrorMessage(error, 'Unknown error occurred')
     sendImmediateSigningError(sender.tab?.id, action, message.id, errorMessage)

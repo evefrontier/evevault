@@ -15,6 +15,8 @@ import {
 } from '@evevault/shared/utils'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  simulationApproval,
   UNREADABLE_TRANSACTION_BLOCKED,
   usePendingSignAction,
   useTransactionSimulation,
@@ -314,8 +316,11 @@ function SignSponsoredTransaction() {
         : undefined,
   })
 
-  const predictedFailure =
-    simulation?.status === 'ready' && simulation.simulation.status === 'failure'
+  const {
+    pending: simulationPending,
+    predictedFailure,
+    unavailable: simulationUnavailable,
+  } = simulationApproval(pending?.sponsoredTxB64, simulation)
   const needsRiskAck = requiresAcknowledgement(riskFindings)
 
   const tabs = buildSponsoredTabs({
@@ -338,12 +343,19 @@ function SignSponsoredTransaction() {
         chain={pending?.chain}
         dapp={pending?.dapp}
         requestKind="Sponsored transaction"
-        requireAcknowledgement={needsRiskAck || predictedFailure}
-        acknowledgementLabel={
-          predictedFailure && !needsRiskAck
-            ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
-            : undefined
+        requireAcknowledgement={
+          needsRiskAck || predictedFailure || simulationUnavailable
         }
+        acknowledgementLabel={
+          needsRiskAck
+            ? undefined
+            : predictedFailure
+              ? PREDICTED_FAILURE_ACKNOWLEDGEMENT
+              : simulationUnavailable
+                ? SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT
+                : undefined
+        }
+        approvePending={simulationPending}
         approveBlockedReason={approveBlockedReason}
         onApprove={handleApprove}
         onReject={handleReject}

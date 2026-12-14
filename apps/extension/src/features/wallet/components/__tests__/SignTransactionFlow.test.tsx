@@ -1,4 +1,5 @@
 import { addAddressAliasTx } from '@evefrontier/wallet-core/address-alias'
+import { Transaction } from '@mysten/sui/transactions'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ADDRESS_ALIAS_SIGNING_BLOCKED } from '../../aliasCallGuard'
@@ -10,11 +11,19 @@ const { mockUseTransactionSigning, mockUseTransactionSimulation } = vi.hoisted(
   }),
 )
 
-vi.mock('@/features/wallet/hooks', () => ({
-  UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
-  useTransactionSigning: mockUseTransactionSigning,
-  useTransactionSimulation: mockUseTransactionSimulation,
-}))
+vi.mock('@/features/wallet/hooks', async () => {
+  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
+    await vi.importActual<
+      typeof import('@/features/wallet/hooks/useTransactionSimulation')
+    >('@/features/wallet/hooks/useTransactionSimulation')
+  return {
+    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+    simulationApproval,
+    UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
+    useTransactionSigning: mockUseTransactionSigning,
+    useTransactionSimulation: mockUseTransactionSimulation,
+  }
+})
 
 vi.mock('@evevault/shared/wallet', () => ({
   useWalletSigningContext: () => ({ suiClient: {}, chain: 'sui:testnet' }),
@@ -41,6 +50,8 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     loadingMessage,
     error,
     requireAcknowledgement,
+    acknowledgementLabel,
+    approvePending,
     onApprove,
     onReject,
     approveBlockedReason,
@@ -51,6 +62,8 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     loadingMessage: string
     error?: string | null
     requireAcknowledgement?: boolean
+    acknowledgementLabel?: string
+    approvePending?: boolean
     approveBlockedReason?: string | null
     onApprove?: () => void
     onReject?: () => void
@@ -63,12 +76,12 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
         <span data-testid="approve-blocked-reason">{approveBlockedReason}</span>
       )}
       {requireAcknowledgement && (
-        <span data-testid="ack-required">ack-required</span>
+        <span data-testid="ack-required">{acknowledgementLabel}</span>
       )}
       <button
         data-testid="approve-btn"
         type="button"
-        disabled={!!approveBlockedReason}
+        disabled={!!approveBlockedReason || !!approvePending}
         onClick={onApprove}
       >
         Approve
@@ -110,6 +123,11 @@ function stubSigning(overrides: Record<string, unknown> = {}) {
     ...overrides,
   })
 }
+
+const SUCCESS_STATE = { status: 'ready', simulation: { status: 'success' } }
+
+// A serialized transaction with no commands.
+const PLAIN_TRANSACTION = new Transaction().serialize()
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -220,6 +238,97 @@ describe('SignTransactionFlow', () => {
     })
     render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
     expect(screen.getByTestId('ack-required')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['has not started', null],
+    ['is still running', { status: 'loading' }],
+  ])('keeps Approve disabled while the simulation %s', (_label, state) => {
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: PLAIN_TRANSACTION,
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue(state)
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.getByTestId('approve-btn')).toBeDisabled()
+    expect(
+      screen.queryByTestId('approve-blocked-reason'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('requires acknowledgement when the simulation could not run', () => {
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: PLAIN_TRANSACTION,
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue({
+      status: 'unavailable',
+      reason: 'network down',
+    })
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.getByTestId('approve-btn')).toBeEnabled()
+    expect(screen.getByTestId('ack-required')).toHaveTextContent(
+      'could not be simulated',
+    )
+  })
+
+  it('warns and requires acknowledgement when the dApp set a gas budget above 1 SUI', () => {
+    const transaction = new Transaction()
+    transaction.setGasBudget(50_000_000_000n)
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: transaction.serialize(),
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.getByTestId('high-gas-budget')).toHaveTextContent('50 SUI')
+    expect(screen.getByTestId('ack-required')).toHaveTextContent(
+      'up to 50 SUI on gas',
+    )
+  })
+
+  it.each([
+    ['no gas budget', undefined],
+    ['a gas budget of 1 SUI', 1_000_000_000n],
+  ])('does not warn about gas when the dApp set %s', (_label, budget) => {
+    const transaction = new Transaction()
+    if (budget !== undefined) transaction.setGasBudget(budget)
+    stubSigning({
+      pendingTransaction: {
+        windowId: 1,
+        requestId: 'r1',
+        transaction: transaction.serialize(),
+        reviewValue: { commands: [], inputs: [] },
+        displayValue: '{}',
+        chain: 'sui:testnet',
+        account: { address: '0xabc' },
+      },
+    })
+    mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
+    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    expect(screen.queryByTestId('high-gas-budget')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
   })
 
   it('does not require acknowledgement when the simulation succeeds', () => {

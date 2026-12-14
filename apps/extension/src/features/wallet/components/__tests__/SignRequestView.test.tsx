@@ -94,6 +94,20 @@ describe('SignRequestView', () => {
     expect(screen.getByText(/Something went wrong/)).toBeInTheDocument()
   })
 
+  it('shows the whole site origin without cutting it short', () => {
+    const origin = `https://${'a'.repeat(60)}.example`
+    render(<SignRequestView {...defaultProps({ dapp: { origin } })} />)
+    const site = screen.getByText(origin)
+    expect(site).toHaveClass('break-all')
+    expect(site).not.toHaveClass('truncate')
+  })
+
+  it('disables Approve and reads Checking... while a check is pending', () => {
+    render(<SignRequestView {...defaultProps({ approvePending: true })} />)
+    expect(screen.getByRole('button', { name: 'Checking...' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled()
+  })
+
   it('shows Approve and Reject buttons when hasPending is true', () => {
     render(<SignRequestView {...defaultProps()} />)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
@@ -110,6 +124,20 @@ describe('SignRequestView', () => {
   it('disables Approve while loading', () => {
     render(<SignRequestView {...defaultProps({ loading: true })} />)
     expect(screen.getByRole('button', { name: 'Signing...' })).toBeDisabled()
+  })
+
+  it('asks for a fresh acknowledgement when the acknowledgement changes', () => {
+    const props = defaultProps({ requireAcknowledgement: true })
+    const { rerender } = render(
+      <SignRequestView {...props} acknowledgementLabel="First risk" />,
+    )
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
+
+    rerender(<SignRequestView {...props} acknowledgementLabel="Second risk" />)
+
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
   })
 
   it('Approve is enabled when requireAcknowledgement is false', () => {

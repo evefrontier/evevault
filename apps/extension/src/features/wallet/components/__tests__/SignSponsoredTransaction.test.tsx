@@ -29,11 +29,19 @@ vi.mock('../../aliasCallGuard', async (importOriginal) => {
   }
 })
 
-vi.mock('@/features/wallet/hooks', () => ({
-  UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
-  usePendingSignAction: mockUsePendingSignAction,
-  useTransactionSimulation: mockUseTransactionSimulation,
-}))
+vi.mock('@/features/wallet/hooks', async () => {
+  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
+    await vi.importActual<
+      typeof import('@/features/wallet/hooks/useTransactionSimulation')
+    >('@/features/wallet/hooks/useTransactionSimulation')
+  return {
+    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+    simulationApproval,
+    UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
+    usePendingSignAction: mockUsePendingSignAction,
+    useTransactionSimulation: mockUseTransactionSimulation,
+  }
+})
 
 vi.mock('@/features/wallet/components/TransactionSimulationPanel', () => ({
   TransactionSimulationPanel: () => null,
@@ -71,6 +79,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     requireAcknowledgement,
     acknowledgementLabel,
     approveBlockedReason,
+    approvePending,
     onApprove,
     onReject,
   }: {
@@ -81,6 +90,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     requireAcknowledgement?: boolean
     acknowledgementLabel?: string
     approveBlockedReason?: string | null
+    approvePending?: boolean
     onApprove?: () => void
     onReject?: () => void
   }) => (
@@ -99,7 +109,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
       <button
         data-testid="approve-btn"
         type="button"
-        disabled={!!approveBlockedReason}
+        disabled={!!approveBlockedReason || !!approvePending}
         onClick={onApprove}
       >
         Approve
@@ -160,7 +170,10 @@ beforeEach(() => {
     isLocalnet: false,
     sign: vi.fn(),
   })
-  mockUseTransactionSimulation.mockReturnValue(null)
+  mockUseTransactionSimulation.mockReturnValue({
+    status: 'ready',
+    simulation: { status: 'success' },
+  })
 })
 
 afterEach(() => {
@@ -297,6 +310,41 @@ describe('SignSponsoredTransaction', () => {
     })
     await renderSignSponsored()
     expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
+  })
+
+  it('keeps Approve disabled while the simulation is running', async () => {
+    mockUseTransactionSimulation.mockReturnValue({ status: 'loading' })
+    stubPending({
+      windowId: 1,
+      requestId: 'req-sim',
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-sim',
+      reviewValue: { commands: [], inputs: [] },
+      chain: 'sui:testnet',
+    })
+    await renderSignSponsored()
+    expect(screen.getByTestId('approve-btn')).toBeDisabled()
+    expect(
+      screen.queryByTestId('approve-blocked-reason'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('requires acknowledgement when the simulation could not run', async () => {
+    mockUseTransactionSimulation.mockReturnValue({ status: 'unavailable' })
+    stubPending({
+      windowId: 1,
+      requestId: 'req-sim',
+      sponsoredTxB64: btoa('bytes'),
+      preparationId: 'prep-sim',
+      reviewValue: { commands: [], inputs: [] },
+      chain: 'sui:testnet',
+    })
+    await renderSignSponsored()
+    expect(screen.getByTestId('approve-btn')).toBeEnabled()
+    expect(screen.getByTestId('ack-required')).toBeInTheDocument()
+    expect(screen.getByTestId('ack-label')).toHaveTextContent(
+      'could not be simulated',
+    )
   })
 
   it('gates on a predicted on-chain failure with the failure-specific label when the static review is clean', async () => {

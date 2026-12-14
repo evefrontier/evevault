@@ -26,19 +26,38 @@ function toMessageBytes(
   return new Uint8Array(Object.values(message))
 }
 
+const BINARY_MESSAGE_ACKNOWLEDGEMENT =
+  'This message is not readable text. I want to sign it anyway.'
+
+// Control and format characters, which are invisible or change how text is
+// laid out (C0 and C1 controls, bidi overrides, zero-width characters).
+const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}]/u
+
+// True when the text has a hidden character other than tab, line feed or
+// carriage return.
+function hasHiddenCharacters(text: string): boolean {
+  return HIDDEN_CHARACTER.test(text.replace(/[\t\n\r]/g, ''))
+}
+
 /**
- * Decodes message bytes to a human-readable string.
- * Falls back to showing the raw byte count if decoding fails.
+ * The message as shown to the user: its text when the bytes are printable
+ * UTF-8, otherwise the bytes as hex.
  */
-function decodeMessageBytes(bytes: Uint8Array): string {
+export function describeMessage(bytes: Uint8Array): {
+  readable: boolean
+  display: string
+} {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch (err) {
-    log.warn(
-      'Failed to decode message bytes as UTF-8, falling back to byte count',
-      err,
-    )
-    return `[binary message, ${bytes.length} bytes]`
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    if (!hasHiddenCharacters(text)) return { readable: true, display: text }
+  } catch {
+    // Not UTF-8: shown as hex below.
+  }
+  return {
+    readable: false,
+    display: Array.from(bytes, (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join(' '),
   }
 }
 
@@ -109,6 +128,10 @@ function SignPersonalMessage() {
     }
   }
 
+  const message = pendingMessage
+    ? describeMessage(toMessageBytes(pendingMessage.message))
+    : null
+
   return (
     <SignRequestView
       auth={auth}
@@ -121,16 +144,18 @@ function SignPersonalMessage() {
       dapp={pendingMessage?.dapp}
       accountAddress={pendingMessage?.account?.address}
       requestKind="Personal message"
+      requireAcknowledgement={message?.readable === false}
+      acknowledgementLabel={BINARY_MESSAGE_ACKNOWLEDGEMENT}
       onApprove={handleSignPersonalMessage}
       onReject={handleReject}
     >
-      {pendingMessage && (
+      {message && (
         <div className="w-[320px] max-w-[88vw] border border-(--matter-05) p-3">
           <Text size="small" color="grey-neutral">
-            Message
+            {message.readable ? 'Message' : 'Message (not text, shown as hex)'}
           </Text>
           <Text className="mt-2 max-h-28 overflow-y-auto wrap-break-word text-left">
-            {decodeMessageBytes(toMessageBytes(pendingMessage.message))}
+            {message.display}
           </Text>
         </div>
       )}

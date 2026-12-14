@@ -8,6 +8,8 @@ export {
 export { useSignPopupAuth } from './useSignPopupAuth'
 export { useTransactionSigning } from './useTransactionSigning'
 export {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
   type SimulationState,
+  simulationApproval,
   useTransactionSimulation,
 } from './useTransactionSimulation'

@@ -12,6 +12,7 @@ import { toBase64 } from '@mysten/sui/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import type { EveFrontierSponsoredTransactionMessage } from '@/lib/background/types'
+import { beginApproval, releaseApproval } from '../approvalStorage'
 import {
   handleSponsoredTransaction,
   toSponsoredInput,
@@ -275,6 +276,7 @@ describe('handleSponsoredTransaction', () => {
     windowListeners = []
     vi.stubGlobal('browser', {
       windows: {
+        get: vi.fn(async () => ({})),
         onRemoved: {
           addListener: vi.fn((fn: (windowId: number) => void) => {
             windowListeners.push(fn)
@@ -362,6 +364,44 @@ describe('handleSponsoredTransaction', () => {
     expect(context.expectedSender).toBe(SENDER)
     expect(context.suiGrpcClient).toBeDefined()
     expect(context.getApiGatewayUrl('v2/x')).toBe('https://api.test/v2/x')
+  })
+
+  it('refuses to open a popup while another approval is open', async () => {
+    vi.mocked(browser.storage.local.get).mockResolvedValue({
+      pendingAction: { windowId: 5, requestId: 'r0', timestamp: Date.now() },
+    })
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+    expect(browser.storage.local.set).not.toHaveBeenCalled()
+    expect(mocks.sendToTab).toHaveBeenCalledWith(7, {
+      type: 'sign_sponsored_transaction_error',
+      error:
+        'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
+      id: 'sp1',
+    })
+  })
+
+  it('leaves the approval slot free while the gateway prepares the transaction', async () => {
+    let prepared: (value: unknown) => void = () => undefined
+    mocks.fetchUnsignedSponsoredTransaction.mockReturnValue(
+      new Promise((resolve) => {
+        prepared = resolve
+      }),
+    )
+
+    const request = handleSponsoredTransaction(message, fromTab, vi.fn())
+    await vi.waitFor(() =>
+      expect(mocks.fetchUnsignedSponsoredTransaction).toHaveBeenCalled(),
+    )
+
+    await expect(beginApproval()).resolves.toBe(true)
+    releaseApproval()
+
+    prepared({ bcsDataB64Bytes: 'bcs', preparationId: 'prep-1' })
+    await request
+    expect(mocks.openPopupWindow).toHaveBeenCalled()
   })
 
   it('refuses when verification applies but the account cannot be resolved', async () => {

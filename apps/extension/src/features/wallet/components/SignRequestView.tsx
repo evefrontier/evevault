@@ -34,6 +34,8 @@ type SignRequestViewProps = {
    * the acknowledgement checkbox is hidden. Reject stays available.
    */
   approveBlockedReason?: string | null
+  /** When true, Approve is disabled and reads "Checking..." until a check finishes. */
+  approvePending?: boolean
   onApprove: () => void | Promise<void>
   onReject: () => void | Promise<void>
   children: ReactNode
@@ -51,10 +53,13 @@ function ContextRow({
   label,
   value,
   title,
+  wrap = false,
 }: {
   label: string
   value: string
   title?: string
+  /** Shows the whole value over several lines instead of cutting it short. */
+  wrap?: boolean
 }) {
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 items-baseline">
@@ -62,7 +67,7 @@ function ContextRow({
         {label}
       </span>
       <span
-        className="text-xs leading-4 text-(--neutral) truncate"
+        className={`text-xs leading-4 text-(--neutral) ${wrap ? 'break-all' : 'truncate'}`}
         title={title ?? value}
       >
         {value}
@@ -87,7 +92,7 @@ function RequestContextPanel({
     <div className="w-[320px] max-w-[88vw] border border-(--matter-05) p-3">
       <div className="flex flex-col gap-2">
         {dapp && (
-          <ContextRow label="Site" value={dapp.origin} title={dapp.url} />
+          <ContextRow label="Site" value={dapp.origin} title={dapp.url} wrap />
         )}
         {accountAddress && (
           <ContextRow
@@ -117,17 +122,24 @@ export function SignRequestView({
   requireAcknowledgement = false,
   acknowledgementLabel = DEFAULT_ACKNOWLEDGEMENT_LABEL,
   approveBlockedReason = null,
+  approvePending = false,
   onApprove,
   onReject,
   children,
 }: SignRequestViewProps) {
-  const [acknowledged, setAcknowledged] = useState(false)
+  // The acknowledgement the user ticked. A different label is a different
+  // risk, so it needs ticking again.
+  const [acknowledgedLabel, setAcknowledgedLabel] = useState<string | null>(
+    null,
+  )
+  const acknowledged = acknowledgedLabel === acknowledgementLabel
   // Keep Approve disabled until the keeper's lock state is confirmed, so a stale
   // unlocked flag can't let the user fire a sign the keeper will reject.
   const approveDisabled =
     loading ||
     !auth.lockChecked ||
     !!approveBlockedReason ||
+    approvePending ||
     (requireAcknowledgement && !acknowledged)
   return (
     <SignPopupAuthGate
@@ -184,7 +196,9 @@ export function SignRequestView({
                 isChecked={acknowledged}
                 isDisabled={loading}
                 text={acknowledgementLabel}
-                onChange={setAcknowledged}
+                onChange={(checked) =>
+                  setAcknowledgedLabel(checked ? acknowledgementLabel : null)
+                }
                 containerStyle={{ maxWidth: 320 }}
               />
             )}
@@ -195,7 +209,11 @@ export function SignRequestView({
                 disabled={approveDisabled}
                 variant="primary"
               >
-                {loading ? 'Signing...' : 'Approve'}
+                {loading
+                  ? 'Signing...'
+                  : approvePending
+                    ? 'Checking...'
+                    : 'Approve'}
               </Button>
 
               <Button onClick={onReject} disabled={loading} variant="secondary">
