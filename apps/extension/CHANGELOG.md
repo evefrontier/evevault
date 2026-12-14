@@ -1,5 +1,16 @@
 # @evevault/extension
 
+## 0.2.0
+
+### Minor Changes
+
+- Stillness (live) support: bump wallet-core to 0.3.0, which carries the live world ids, so sponsored transaction bytes are verified on Stillness too
+
+### Patch Changes
+
+- Updated dependencies
+  - @evevault/shared@0.2.0
+
 ## 0.1.4
 
 ### Patch Changes

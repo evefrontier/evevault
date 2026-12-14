@@ -1,6 +1,6 @@
 import { getEveCoinType } from '@evefrontier/wallet-core/eve-token'
 import {
-  getWorldPackageId,
+  getMvrCache,
   TenantId,
   worldMvrName,
 } from '@evefrontier/wallet-core/tenant'
@@ -42,9 +42,11 @@ describe('MVR resolution on real clients', () => {
     await expect(
       client.core.mvr.resolveType({ type: EVE_MVR_TYPE }),
     ).resolves.toEqual({ type: getEveCoinType(TenantId.STILLNESS) })
+    const worldCore = worldMvrName('core', 'dev')
+    const packages: Record<string, string> = getMvrCache('testnet').packages
     await expect(
-      client.core.mvr.resolvePackage({ package: worldMvrName('core', 'dev') }),
-    ).resolves.toEqual({ package: getWorldPackageId('dev', 'core') })
+      client.core.mvr.resolvePackage({ package: worldCore }),
+    ).resolves.toEqual({ package: packages[worldCore] })
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
