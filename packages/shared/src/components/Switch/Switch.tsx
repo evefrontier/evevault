@@ -10,7 +10,7 @@ const Switch: React.FC<SwitchProps> = ({
   style,
 }) => {
   const baseClasses =
-    'w-[47px] h-8 inline-flex items-center justify-start p-1 bg-(--matter-02) border border-[rgba(255,255,214,0.2)] cursor-pointer'
+    'w-[47px] h-8 shrink-0 inline-flex items-center justify-start p-1 bg-(--matter-02) border border-[rgba(255,255,214,0.2)] cursor-pointer'
   const disabledClasses = disabled ? 'opacity-60 cursor-default' : ''
 
   const thumbBaseClasses =
