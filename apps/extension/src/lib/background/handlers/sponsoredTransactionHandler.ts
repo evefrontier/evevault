@@ -297,13 +297,6 @@ async function handleSponsoredTransaction(
       return true
     }
 
-    // One approval at a time, so a second request can't replace the one the
-    // user is looking at.
-    if (!(await beginApproval())) {
-      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
-    }
-    claimed = true
-
     const input = toSponsoredInput(message.message)
     log.info('Eve Frontier sponsored transaction request received', {
       chain,
@@ -330,6 +323,13 @@ async function handleSponsoredTransaction(
       }
       throw error
     })
+
+    // One approval at a time, so a second request can't replace the one the
+    // user is looking at.
+    if (!(await beginApproval())) {
+      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
+    }
+    claimed = true
 
     const actionType =
       WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION
