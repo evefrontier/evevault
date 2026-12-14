@@ -391,6 +391,12 @@ describe('handleSponsoredTransaction', () => {
     })
   })
 
+  it.each(
+    Object.values(TenantId),
+  )('has world packages for the %s tenant', (tenant) => {
+    expect(getTenantWorldPackageIds(tenant)).not.toHaveLength(0)
+  })
+
   it('verifies the prepared bytes against the account when the tenant has world packages', async () => {
     mocks.getApiContext.mockReturnValue({
       apiBaseUrl: 'https://api.test',
