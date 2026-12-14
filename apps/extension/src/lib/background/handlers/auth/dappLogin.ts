@@ -434,6 +434,14 @@ async function completeDappConnect({
       return null
     }
   } else {
+    // A site disconnected during the account lookup is asked again.
+    if (
+      returning &&
+      !(await hasDappPermission(dappContext.origin, chain)) &&
+      !(await approve())
+    ) {
+      return 'rejected'
+    }
     await grantDappPermission(dappContext, chain)
     recordSignOutcome('connect', 'approved')
     recordCount('vault_connect_requests_total', {

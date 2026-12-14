@@ -664,6 +664,35 @@ describe('handleDappLogin', () => {
       )
     })
 
+    it('asks again when a connected site is disconnected during the account lookup', async () => {
+      const connected = {
+        dappPermissions: {
+          'https://dapp.example': {
+            origin: 'https://dapp.example',
+            chains: ['sui:testnet'],
+            connectedAt: 1,
+            updatedAt: 1,
+          },
+        },
+      }
+      vi.mocked(browser.storage.local.get).mockResolvedValue(connected)
+      mockGetZkLoginAddress.mockImplementation(async () => {
+        vi.mocked(browser.storage.local.get).mockResolvedValue({})
+        return { address: '0xzk', publicKey: 'AQID', salt: '99' }
+      })
+      mocks.requestConnectApproval.mockResolvedValue('rejected')
+
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(mocks.requestConnectApproval).toHaveBeenCalledTimes(1)
+      expect(browser.storage.local.set).not.toHaveBeenCalled()
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ type: 'auth_error' }),
+        { documentId: 'doc-1' },
+      )
+    })
+
     it('does not ask again for a site already connected on the chain', async () => {
       vi.mocked(browser.storage.local.get).mockResolvedValue({
         dappPermissions: {
