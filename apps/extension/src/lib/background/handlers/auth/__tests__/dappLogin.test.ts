@@ -162,7 +162,7 @@ describe('handleDappLogin', () => {
     mocks.addPendingDappId.mockReturnValue(false)
     mocks.setPendingAuthAfterUnlock.mockReturnValue(1)
     mocks.takePendingAttempt.mockReturnValue(null)
-    mocks.requestConnectApproval.mockResolvedValue(true)
+    mocks.requestConnectApproval.mockResolvedValue('approved')
     mockGetJwt.mockResolvedValue({
       access_token: 'access-token',
       id_token: 'id-token',
@@ -625,7 +625,7 @@ describe('handleDappLogin', () => {
     })
 
     it('grants nothing and reveals no account when the user refuses', async () => {
-      mocks.requestConnectApproval.mockResolvedValue(false)
+      mocks.requestConnectApproval.mockResolvedValue('rejected')
 
       await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
 
@@ -638,6 +638,27 @@ describe('handleDappLogin', () => {
           id: 'connect-id',
           type: 'auth_error',
           error: { message: 'Connection request was rejected.' },
+        },
+        { documentId: 'doc-1' },
+      )
+    })
+
+    it('reports another open approval instead of a refusal', async () => {
+      mocks.requestConnectApproval.mockResolvedValue('busy')
+
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
+      expect(browser.storage.local.set).not.toHaveBeenCalled()
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        {
+          id: 'connect-id',
+          type: 'auth_error',
+          error: {
+            message:
+              'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
+          },
         },
         { documentId: 'doc-1' },
       )
@@ -922,7 +943,7 @@ describe('handleDappLogin', () => {
         id_token: 'id-token',
         access_token: 'access-token',
       })
-      mocks.requestConnectApproval.mockResolvedValue(false)
+      mocks.requestConnectApproval.mockResolvedValue('rejected')
 
       await connectWithAuthFlow(
         Promise.resolve(`${REDIRECT}?code=code&state=state-1`),

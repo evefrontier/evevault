@@ -34,6 +34,7 @@ import { getAuthRequest } from '@/lib/background/services/oauthService'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import { recordSignOutcome } from '@/lib/background/telemetry/signTelemetry'
 import type { MessageWithId } from '@/lib/background/types'
+import { APPROVAL_ALREADY_OPEN_ERROR } from '../approvalStorage'
 import { sendToKeeper } from '../vaultHandlers'
 import {
   ensureMessageId,
@@ -381,8 +382,28 @@ function buildDappAccountMetadata(
   return { address, publicKey }
 }
 
+// Asks the user to approve the site. Resolves false, after telling the site
+// why, when the user refused or another approval popup is open.
+async function approveConnect(
+  target: TabDocument,
+  ids: string[],
+  dappContext: DappRequestContext,
+  chain: ReturnType<typeof getCurrentChain>,
+): Promise<boolean> {
+  const answer = await requestConnectApproval(dappContext, chain)
+  if (answer === 'approved') return true
+  const busy = answer === 'busy'
+  recordSignOutcome('connect', busy ? 'error' : 'rejected')
+  sendAuthErrorToTabIds(
+    target,
+    ids,
+    busy ? APPROVAL_ALREADY_OPEN_ERROR : 'Connection request was rejected.',
+  )
+  return false
+}
+
 // Returns the login step that failed when the account lookup failed and an
-// error was sent, 'rejected' when the user refused the connection, or null.
+// error was sent, 'rejected' when the connection was not approved, or null.
 async function completeDappConnect({
   target,
   ids,
@@ -395,15 +416,8 @@ async function completeDappConnect({
   // is granted or told anything about the account. A silent connect never
   // asks: it is declined below.
   const returning = await hasDappPermission(dappContext.origin, chain)
-  if (
-    !silent &&
-    !returning &&
-    !(await requestConnectApproval(dappContext, chain))
-  ) {
-    recordSignOutcome('connect', 'rejected')
-    sendAuthErrorToTabIds(target, ids, 'Connection request was rejected.')
-    return 'rejected'
-  }
+  const approve = () => approveConnect(target, ids, dappContext, chain)
+  if (!silent && !returning && !(await approve())) return 'rejected'
 
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {

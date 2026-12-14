@@ -2,7 +2,11 @@ import type { DappRequestContext } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
-import { setPendingAction } from '../approvalStorage'
+import {
+  beginApproval,
+  releaseApproval,
+  setPendingAction,
+} from '../approvalStorage'
 import { waitForApproval } from '../approvalWait'
 
 const log = createLogger()
@@ -23,19 +27,29 @@ export type PendingConnect = {
   dapp: DappRequestContext
 }
 
+/** 'busy' means another approval popup is open, so the user was not asked. */
+export type ConnectAnswer = 'approved' | 'rejected' | 'busy'
+
 // One open approval per origin and chain; repeat requests share its answer.
-const openApprovals = new Map<string, Promise<boolean>>()
+const openApprovals = new Map<string, Promise<ConnectAnswer>>()
 
 // Opens the connect popup and resolves with the user's answer. Closing the
 // popup, a timeout, or a popup that fails to open all count as a refusal.
 async function openConnectApproval(
   dapp: DappRequestContext,
   chain: SuiChain,
-): Promise<boolean> {
-  const windowId = await openPopupWindow(CONNECT_APPROVAL_ACTION)
+): Promise<ConnectAnswer> {
+  if (!(await beginApproval())) return 'busy'
+
+  let windowId: number | undefined
+  try {
+    windowId = await openPopupWindow(CONNECT_APPROVAL_ACTION)
+  } finally {
+    if (!windowId) releaseApproval()
+  }
   if (!windowId) {
     log.warn('Failed to open connect approval popup')
-    return false
+    return 'rejected'
   }
 
   const requestId = crypto.randomUUID()
@@ -49,27 +63,29 @@ async function openConnectApproval(
   }
   await setPendingAction(pending)
 
-  return new Promise<boolean>((resolve) => {
+  return new Promise<ConnectAnswer>((resolve) => {
     waitForApproval({
       windowId,
       requestId,
       onResult: (result) => {
-        resolve(result.status === CONNECT_APPROVED_STATUS)
+        resolve(
+          result.status === CONNECT_APPROVED_STATUS ? 'approved' : 'rejected',
+        )
         return true
       },
-      onAbandoned: () => resolve(false),
+      onAbandoned: () => resolve('rejected'),
     })
   })
 }
 
 /**
- * Asks the user whether the site may connect on this chain. Resolves true only
- * on an explicit approval in the connect popup.
+ * Asks the user whether the site may connect on this chain. Resolves
+ * 'approved' only on an explicit approval in the connect popup.
  */
 export function requestConnectApproval(
   dapp: DappRequestContext,
   chain: SuiChain,
-): Promise<boolean> {
+): Promise<ConnectAnswer> {
   const key = `${dapp.origin}|${chain}`
   const open = openApprovals.get(key)
   if (open) return open
@@ -77,7 +93,7 @@ export function requestConnectApproval(
   const approval = openConnectApproval(dapp, chain)
     .catch((error) => {
       log.error('Connect approval failed', error)
-      return false
+      return 'rejected' as const
     })
     .finally(() => {
       openApprovals.delete(key)

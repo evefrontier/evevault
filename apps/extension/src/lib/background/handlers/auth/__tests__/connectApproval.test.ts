@@ -5,6 +5,8 @@ type WindowListener = (windowId: number) => void
 
 const mocks = vi.hoisted(() => ({
   openPopupWindow: vi.fn(),
+  beginApproval: vi.fn(),
+  releaseApproval: vi.fn(),
   setPendingAction: vi.fn(),
   clearApprovalStateFor: vi.fn(),
   storageGet: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock('@/lib/background/services/popupWindow', () => ({
 
 vi.mock('../../approvalStorage', () => ({
   APPROVAL_TIMEOUT_MS: 10 * 60 * 1000,
+  beginApproval: mocks.beginApproval,
+  releaseApproval: mocks.releaseApproval,
   setPendingAction: mocks.setPendingAction,
   clearApprovalStateFor: mocks.clearApprovalStateFor,
 }))
@@ -84,6 +88,7 @@ describe('requestConnectApproval', () => {
     vi.useRealTimers()
     mocks.storageListeners.clear()
     mocks.windowListeners.clear()
+    mocks.beginApproval.mockResolvedValue(true)
     mocks.openPopupWindow.mockResolvedValue(99)
     mocks.setPendingAction.mockResolvedValue(undefined)
     mocks.clearApprovalStateFor.mockResolvedValue(undefined)
@@ -114,7 +119,7 @@ describe('requestConnectApproval', () => {
       status: 'connected',
     })
 
-    await expect(approval).resolves.toBe(true)
+    await expect(approval).resolves.toBe('approved')
     expect(mocks.clearApprovalStateFor).toHaveBeenCalledWith(pending.requestId)
   })
 
@@ -128,7 +133,7 @@ describe('requestConnectApproval', () => {
       error: 'Connection rejected by user',
     })
 
-    await expect(approval).resolves.toBe(false)
+    await expect(approval).resolves.toBe('rejected')
   })
 
   it('ignores an approval carrying another request id', async () => {
@@ -141,7 +146,7 @@ describe('requestConnectApproval', () => {
     })
     closeWindow(pending.windowId)
 
-    await expect(approval).resolves.toBe(false)
+    await expect(approval).resolves.toBe('rejected')
   })
 
   it('resolves false when the popup is closed without an answer', async () => {
@@ -149,7 +154,7 @@ describe('requestConnectApproval', () => {
 
     closeWindow(pending.windowId)
 
-    await expect(approval).resolves.toBe(false)
+    await expect(approval).resolves.toBe('rejected')
   })
 
   it('uses an approval stored just before the popup closed', async () => {
@@ -164,14 +169,30 @@ describe('requestConnectApproval', () => {
 
     closeWindow(pending.windowId)
 
-    await expect(approval).resolves.toBe(true)
+    await expect(approval).resolves.toBe('approved')
   })
 
   it('resolves false when the popup fails to open', async () => {
     mocks.openPopupWindow.mockResolvedValue(undefined)
 
-    await expect(requestConnectApproval(dapp, chain)).resolves.toBe(false)
+    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('rejected')
     expect(mocks.setPendingAction).not.toHaveBeenCalled()
+    expect(mocks.releaseApproval).toHaveBeenCalled()
+  })
+
+  it('opens no popup while another approval is open', async () => {
+    mocks.beginApproval.mockResolvedValue(false)
+
+    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('busy')
+    expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+    expect(mocks.setPendingAction).not.toHaveBeenCalled()
+  })
+
+  it('gives up its claim when opening the popup throws', async () => {
+    mocks.openPopupWindow.mockRejectedValue(new Error('no window'))
+
+    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('rejected')
+    expect(mocks.releaseApproval).toHaveBeenCalled()
   })
 
   it('resolves false after the approval timeout', async () => {
@@ -179,7 +200,7 @@ describe('requestConnectApproval', () => {
     const approval = requestConnectApproval(dapp, chain)
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
-    await expect(approval).resolves.toBe(false)
+    await expect(approval).resolves.toBe('rejected')
   })
 
   it('shares one popup between repeat requests from the same site', async () => {
@@ -190,8 +211,8 @@ describe('requestConnectApproval', () => {
 
     storeResult({ ...pending, status: 'connected' })
 
-    await expect(first).resolves.toBe(true)
-    await expect(second).resolves.toBe(true)
+    await expect(first).resolves.toBe('approved')
+    await expect(second).resolves.toBe('approved')
     expect(mocks.openPopupWindow).toHaveBeenCalledTimes(1)
   })
 })
