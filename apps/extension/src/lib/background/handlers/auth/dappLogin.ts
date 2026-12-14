@@ -382,7 +382,7 @@ function buildDappAccountMetadata(
 }
 
 // Returns the login step that failed when the account lookup failed and an
-// error was sent, or null.
+// error was sent, 'rejected' when the user refused the connection, or null.
 async function completeDappConnect({
   target,
   ids,
@@ -390,7 +390,7 @@ async function completeDappConnect({
   chain,
   dappContext,
   silent = false,
-}: DappConnectCompletionOptions): Promise<LoginStep | null> {
+}: DappConnectCompletionOptions): Promise<LoginStep | 'rejected' | null> {
   // A site not yet connected on this chain needs the user's approval before it
   // is granted or told anything about the account. A silent connect never
   // asks: it is declined below.
@@ -402,7 +402,7 @@ async function completeDappConnect({
   ) {
     recordSignOutcome('connect', 'rejected')
     sendAuthErrorToTabIds(target, ids, 'Connection request was rejected.')
-    return null
+    return 'rejected'
   }
 
   const result = await resolveDappConnectAccount(jwt, chain)
@@ -569,15 +569,17 @@ async function handleOAuthCallback(
     )
     await storeJwt(jwtResponse)
 
-    const failedStep = await completeDappConnect({
+    const outcome = await completeDappConnect({
       target,
       ids,
       jwt: jwtResponse,
       chain,
       dappContext,
     })
-    if (failedStep) {
-      recordLoginFailure('dapp_connect', failedStep, 'error')
+    if (outcome === 'rejected') {
+      recordLoginFailure('dapp_connect', 'done', 'cancel')
+    } else if (outcome) {
+      recordLoginFailure('dapp_connect', outcome, 'error')
     } else {
       recordLoginSuccess('dapp_connect', startedAt)
     }

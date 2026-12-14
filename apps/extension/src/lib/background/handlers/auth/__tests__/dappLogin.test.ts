@@ -917,6 +917,25 @@ describe('handleDappLogin', () => {
       expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
     })
 
+    it('records a connection refused after sign-in as a cancellation', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+      mocks.requestConnectApproval.mockResolvedValue(false)
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+      )
+
+      expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
+        'dapp_connect',
+        'done',
+        'cancel',
+      )
+      expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
+    })
+
     it('records the step a failed token exchange stopped at', async () => {
       const { tagLoginStep } = await vi.importActual<
         typeof import('@evevault/shared/telemetry')
