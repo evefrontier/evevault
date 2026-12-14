@@ -58,6 +58,15 @@ vi.mock(
   }),
 )
 
+vi.mock('@evefrontier/wallet-core/tenant', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@evefrontier/wallet-core/tenant')>()
+  return {
+    ...actual,
+    getTenantWorldPackageIds: vi.fn(actual.getTenantWorldPackageIds),
+  }
+})
+
 vi.mock('@evevault/shared/auth', () => ({
   getApiContext: mocks.getApiContext,
   getJwt: mocks.getJwt,
@@ -343,6 +352,8 @@ describe('handleSponsoredTransaction', () => {
   })
 
   it('skips byte verification when the tenant has no known world packages', async () => {
+    vi.mocked(getTenantWorldPackageIds).mockReturnValueOnce([])
+
     await handleSponsoredTransaction(message, fromTab, vi.fn())
 
     const context = mocks.fetchUnsignedSponsoredTransaction.mock.calls[0][1]
