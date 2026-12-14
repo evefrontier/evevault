@@ -22,6 +22,7 @@ export type PopupResultPayload =
       digest: string
       effects: string
     }
+  | { status: 'connected' }
   | { status: 'error'; error: string }
   | { status: 'rejected'; error: string }
   // Interim: the popup is submitting the signed transaction itself.
@@ -47,14 +48,19 @@ function errorMessageFrom(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error occurred'
 }
 
-// Reads and parses the popup's pending action; rejects when there is none.
+// Reads and parses the popup's pending action; rejects when there is none or
+// it was opened for another popup window.
 async function loadPendingAction<TPending>(
   parsePending: PendingParser<TPending>,
   missingError: string,
+  getWindowId: (pending: TPending) => number,
 ): Promise<TPending> {
   const { pendingAction } = await browser.storage.local.get('pendingAction')
   if (!pendingAction) throw new Error(missingError)
-  return parsePending(pendingAction)
+  const pending = await parsePending(pendingAction)
+  const { id } = await browser.windows.getCurrent()
+  if (getWindowId(pending) !== id) throw new Error(missingError)
+  return pending
 }
 
 // Writes the popup's result to storage, always stamping the windowId and the
@@ -100,7 +106,7 @@ export function usePendingSignAction<TPending extends { requestId?: string }>({
   const auth = useSignPopupAuth()
 
   useEffect(() => {
-    loadPendingAction(parsePending, missingError)
+    loadPendingAction(parsePending, missingError, getWindowId)
       .then(setPending)
       .catch((err) => {
         setError(errorMessageFrom(err))

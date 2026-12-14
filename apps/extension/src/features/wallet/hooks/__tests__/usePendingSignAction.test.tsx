@@ -49,13 +49,21 @@ function makeOptions(parsePending = vi.fn(async (a: unknown) => a)) {
   }
 }
 
-function stubStorage(pendingAction: unknown) {
+// The popup's own window is the one the pending action names, unless given.
+function stubStorage(
+  pendingAction: unknown,
+  currentWindowId = (pendingAction as { windowId?: number } | undefined)
+    ?.windowId,
+) {
   vi.stubGlobal('browser', {
     storage: {
       local: {
         get: vi.fn(() => Promise.resolve({ pendingAction })),
         set: vi.fn(() => Promise.resolve()),
       },
+    },
+    windows: {
+      getCurrent: vi.fn(() => Promise.resolve({ id: currentWindowId })),
     },
   } as unknown as typeof browser)
 }
@@ -97,6 +105,16 @@ describe('usePendingSignAction', () => {
         expect(result.current.pending).toEqual({ ...raw, parsed: true }),
       )
       expect(result.current.error).toBeNull()
+    })
+
+    it('does not load a pending action opened for another popup window', async () => {
+      stubStorage({ windowId: 1, requestId: 'req-1' }, 2)
+      const { result } = renderHook(() => usePendingSignAction(makeOptions()))
+
+      await waitFor(() =>
+        expect(result.current.error).toBe('No pending action'),
+      )
+      expect(result.current.pending).toBeNull()
     })
 
     it('sets error when parsePending throws', async () => {

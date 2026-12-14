@@ -791,4 +791,41 @@ describe('content bridge message validation', () => {
 
     expect(postMessage).not.toHaveBeenCalled()
   })
+
+  it('forwards a change event addressed to this origin without the address', () => {
+    const postMessage = vi
+      .spyOn(window, 'postMessage')
+      .mockImplementation(() => undefined)
+
+    content.forwardToPage({
+      event: 'change',
+      payload: { accounts: [] },
+      origin: window.location.origin,
+    })
+
+    expect(postMessage).toHaveBeenCalledWith(
+      {
+        __from: 'Eve Vault',
+        event: 'change',
+        payload: { accounts: [] },
+        id: undefined,
+        type: '',
+      },
+      window.location.origin,
+    )
+  })
+
+  it('drops a change event addressed to another origin', () => {
+    const postMessage = vi
+      .spyOn(window, 'postMessage')
+      .mockImplementation(() => undefined)
+
+    content.forwardToPage({
+      event: 'change',
+      payload: { accounts: [] },
+      origin: 'https://other.example',
+    })
+
+    expect(postMessage).not.toHaveBeenCalled()
+  })
 })

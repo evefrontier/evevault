@@ -6,7 +6,9 @@ import {
   getDappRequestContext,
   grantDappPermission,
   hasDappPermission,
+  listConnectedSites,
   requireDappPermission,
+  revokeConnectedSites,
   revokeDappPermission,
 } from '../dappPermissions'
 
@@ -334,6 +336,59 @@ describe('dappPermissions', () => {
     ).resolves.toEqual({
       ok: false,
       error: 'Disconnect requests must come from a valid web page origin.',
+    })
+  })
+
+  describe('connected sites', () => {
+    beforeEach(async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(1_000)
+      await grantDappPermission(
+        { origin: 'https://one.example', title: 'One' },
+        SUI_TESTNET_CHAIN,
+      )
+      vi.setSystemTime(2_000)
+      await grantDappPermission(
+        { origin: 'https://two.example' },
+        SUI_DEVNET_CHAIN,
+      )
+    })
+
+    it('lists connected sites, most recently connected first', async () => {
+      await expect(listConnectedSites()).resolves.toEqual([
+        {
+          origin: 'https://two.example',
+          connectedAt: 2_000,
+          chains: [SUI_DEVNET_CHAIN],
+        },
+        {
+          origin: 'https://one.example',
+          connectedAt: 1_000,
+          title: 'One',
+          chains: [SUI_TESTNET_CHAIN],
+        },
+      ])
+    })
+
+    it('revokes only the named origins that were connected', async () => {
+      await expect(
+        revokeConnectedSites(['https://one.example', 'https://none.example']),
+      ).resolves.toEqual(['https://one.example'])
+
+      expect(
+        await hasDappPermission('https://one.example', SUI_TESTNET_CHAIN),
+      ).toBe(false)
+      expect(
+        await hasDappPermission('https://two.example', SUI_DEVNET_CHAIN),
+      ).toBe(true)
+    })
+
+    it('revokes every site when no origins are named', async () => {
+      await expect(revokeConnectedSites()).resolves.toEqual([
+        'https://one.example',
+        'https://two.example',
+      ])
+      await expect(listConnectedSites()).resolves.toEqual([])
     })
   })
 })

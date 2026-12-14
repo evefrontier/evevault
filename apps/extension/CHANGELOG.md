@@ -5,6 +5,7 @@
 ### Minor Changes
 
 - Stillness (live) support: bump wallet-core to 0.3.0, which carries the live world ids, so sponsored transaction bytes are verified on Stillness too
+- Require approval to connect a site and send sign results only to the requesting page: a site not yet connected on the current chain opens a "Connect to site" popup, sign results and errors go to the requesting document, and a new Connected Sites screen lists connected sites and disconnects them. Sponsored transactions are refused for tenants whose world packages are unknown.
 
 ### Patch Changes
 

@@ -5,7 +5,9 @@ import type { SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
 import {
   type SigningErrorType,
+  senderDocument,
   sendToTab,
+  type TabDocument,
 } from '@/lib/background/messaging/tabMessaging'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
 import {
@@ -56,28 +58,28 @@ function getImmediateSigningErrorType(action: string): SigningErrorType {
 }
 
 function sendImmediateSigningError(
-  senderTabId: number | undefined,
+  target: TabDocument | undefined,
   action: string,
   messageId: string | undefined,
   error: string,
 ): void {
   const errorType = getImmediateSigningErrorType(action)
 
-  if (typeof senderTabId !== 'number' || !messageId) return
+  if (!target || !messageId) return
 
-  sendToTab(senderTabId, {
+  sendToTab(target, {
     type: errorType,
     error,
     id: messageId,
   })
 }
 
-// Sends the signed result back to the originating tab. Sign-and-execute has a
-// richer payload and validates required fields before sending.
+// Sends the signed result to the document that requested it. Sign-and-execute
+// has a richer payload and validates required fields before sending.
 function sendApprovalSuccess(
   result: Record<string, unknown>,
   isSignAndExecute: boolean,
-  senderTabId: number,
+  target: TabDocument,
   messageId: string,
 ): void {
   if (isSignAndExecute) {
@@ -87,13 +89,13 @@ function sendApprovalSuccess(
       result.digest != null &&
       result.effects != null
     if (!hasRequired) {
-      sendToTab(senderTabId, {
+      sendToTab(target, {
         type: 'sign_and_execute_transaction_error',
         error: 'Missing required fields in sign_and_execute transaction result',
         id: messageId,
       })
     } else {
-      sendToTab(senderTabId, {
+      sendToTab(target, {
         type: 'sign_and_execute_transaction_success',
         result: {
           bytes: result.bytes,
@@ -105,7 +107,7 @@ function sendApprovalSuccess(
       })
     }
   } else {
-    sendToTab(senderTabId, {
+    sendToTab(target, {
       type: 'sign_success',
       bytes: result.bytes,
       signature: result.signature,
@@ -114,30 +116,23 @@ function sendApprovalSuccess(
   }
 }
 
-// Sends the appropriate error type to the originating tab. Sign-and-execute uses
-// a dedicated error type; other actions derive their type from the action string.
+// Sends the appropriate error type to the document that requested it.
+// Sign-and-execute uses a dedicated error type; other actions derive their type
+// from the action string.
 function sendApprovalError(
   result: Record<string, unknown>,
   isSignAndExecute: boolean,
-  senderTabId: number | undefined,
+  target: TabDocument,
   action: string,
   messageId: string,
 ): void {
-  const error = toErrorMessage(result.error, 'Unknown error occurred')
-  if (isSignAndExecute && typeof senderTabId === 'number') {
-    sendToTab(senderTabId, {
-      type: 'sign_and_execute_transaction_error',
-      error,
-      id: messageId,
-    })
-  } else if (typeof senderTabId === 'number') {
-    const errorType = getSignErrorType(action)
-    sendToTab(senderTabId, {
-      type: errorType,
-      error,
-      id: messageId,
-    })
-  }
+  sendToTab(target, {
+    type: isSignAndExecute
+      ? 'sign_and_execute_transaction_error'
+      : getSignErrorType(action),
+    error: toErrorMessage(result.error, 'Unknown error occurred'),
+    id: messageId,
+  })
 }
 
 async function handleApprovePopup(
@@ -153,6 +148,9 @@ async function handleApprovePopup(
     log.info('Wallet action request received', { action: message.action })
 
     const senderTabId = sender.tab?.id
+    // Every reply goes only to the document that asked, so a page the tab
+    // navigates to while the popup is open never receives it.
+    const replyTarget = senderDocument(sender)
     const permission = await requireSigningPermission(
       sender,
       await getRequestedChain(message),
@@ -160,7 +158,7 @@ async function handleApprovePopup(
     if (!permission.allowed) {
       recordSignOutcome(signAction, 'no_permission')
       sendImmediateSigningError(
-        senderTabId,
+        replyTarget,
         action,
         message.id,
         permission.error,
@@ -171,6 +169,10 @@ async function handleApprovePopup(
         id: message.id,
       })
       return false
+    }
+
+    if (!replyTarget) {
+      throw new Error('Signing requests must come from an identifiable page.')
     }
 
     // One approval at a time, so a second request can't replace the one the
@@ -210,19 +212,12 @@ async function handleApprovePopup(
 
         recordSignOutcome(signAction, outcome)
         if (outcome === 'approved') {
-          if (typeof senderTabId === 'number') {
-            sendApprovalSuccess(
-              result,
-              isSignAndExecute,
-              senderTabId,
-              message.id,
-            )
-          }
+          sendApprovalSuccess(result, isSignAndExecute, replyTarget, message.id)
         } else {
           sendApprovalError(
             result,
             isSignAndExecute,
-            senderTabId,
+            replyTarget,
             action,
             message.id,
           )
@@ -246,7 +241,7 @@ async function handleApprovePopup(
               : APPROVAL_WINDOW_CLOSED_ERROR,
           },
           isSignAndExecute,
-          senderTabId,
+          replyTarget,
           action,
           message.id,
         )
@@ -263,7 +258,12 @@ async function handleApprovePopup(
     if (claimed) releaseApproval()
     recordSignOutcome(signAction, 'error')
     const errorMessage = toErrorMessage(error, 'Unknown error occurred')
-    sendImmediateSigningError(sender.tab?.id, action, message.id, errorMessage)
+    sendImmediateSigningError(
+      senderDocument(sender),
+      action,
+      message.id,
+      errorMessage,
+    )
     sendResponse({
       type: getImmediateSigningErrorType(action),
       error: errorMessage,

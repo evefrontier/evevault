@@ -54,6 +54,8 @@ type ChangeEventMessage = {
   __from: 'Eve Vault'
   event: 'change'
   payload: unknown
+  /** When set, only frames of this origin pass the event to their page. */
+  origin?: string
 }
 
 /**
@@ -72,6 +74,18 @@ export type TabBoundMessage =
 
 /** A page document in a tab. Messages sent to it are not delivered once the tab navigates away. */
 export type TabDocument = { tabId: number; documentId: string }
+
+/** The page document that sent a message, or undefined when the sender doesn't identify one. */
+export function senderDocument(sender: {
+  tab?: { id?: number }
+  documentId?: string
+}): TabDocument | undefined {
+  const tabId = sender.tab?.id
+  const { documentId } = sender
+  return typeof tabId === 'number' && documentId
+    ? { tabId, documentId }
+    : undefined
+}
 
 /** Forbids any OAuth token field on a tab-bound message at compile time. */
 type ForbidTokenMaterial = Partial<Record<TokenMaterialField, never>>
