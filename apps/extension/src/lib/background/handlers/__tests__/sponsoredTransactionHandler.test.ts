@@ -318,6 +318,19 @@ describe('handleSponsoredTransaction', () => {
     } as unknown as typeof browser)
   })
 
+  it('refuses a sender with no identifiable page before preparing or prompting', async () => {
+    await handleSponsoredTransaction(
+      message,
+      { tab: { id: 7 } } as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    expect(mocks.fetchUnsignedSponsoredTransaction).not.toHaveBeenCalled()
+    expect(mocks.openPopupWindow).not.toHaveBeenCalled()
+    expect(mocks.sendToTab).not.toHaveBeenCalled()
+    expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()

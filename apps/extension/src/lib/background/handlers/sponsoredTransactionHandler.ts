@@ -288,6 +288,10 @@ async function handleSponsoredTransaction(
   const replyTarget = senderDocument(sender)
   let claimed = false
   try {
+    if (!replyTarget) {
+      throw new Error('Signing requests must come from an identifiable page.')
+    }
+
     const chain = await getStoredChain()
     const jwt = await getJwt()
     if (!jwt?.id_token) {
@@ -387,8 +391,7 @@ async function handleSponsoredTransaction(
         if (
           result.status === 'signed' &&
           result.zkSignature != null &&
-          result.preparationId != null &&
-          replyTarget
+          result.preparationId != null
         ) {
           void executeSponsoredTx({
             apiBaseUrl,
@@ -399,10 +402,7 @@ async function handleSponsoredTransaction(
             target: replyTarget,
             messageId: message.id,
           })
-        } else if (
-          (result.status === 'error' || result.status === 'rejected') &&
-          replyTarget
-        ) {
+        } else if (result.status === 'error' || result.status === 'rejected') {
           sendSponsoredError(
             replyTarget,
             message.id,
