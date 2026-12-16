@@ -5,9 +5,20 @@ import {
   canSendToken,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
+  leavesBalanceForGas,
 } from '#/wallet/hooks/useSendToken.validation'
 
 const ONE_SUI = 1_000_000_000n.toString()
+
+describe('leavesBalanceForGas', () => {
+  it('is false when the amount is the whole balance', () => {
+    expect(leavesBalanceForGas('1', ONE_SUI, SUI_DECIMALS)).toBe(false)
+  })
+
+  it('is true when something is left', () => {
+    expect(leavesBalanceForGas('0.999999999', ONE_SUI, SUI_DECIMALS)).toBe(true)
+  })
+})
 
 describe('isPositiveAmountWithinBalance', () => {
   it('returns false for empty amount or "0"', () => {

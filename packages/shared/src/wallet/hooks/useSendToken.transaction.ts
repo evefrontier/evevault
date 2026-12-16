@@ -105,10 +105,23 @@ const addTokenTransfer = async (
     suiClient: SuiGrpcClient
   },
 ) => {
-  const { objects: coinObjects } = await suiClient.listCoins({
-    owner: senderAddress,
-    coinType,
-  })
+  // Reads further pages only until the coins found cover the amount.
+  const coinObjects: CoinWithBalance[] = []
+  let total = 0n
+  let cursor: string | null | undefined
+  do {
+    const page = await suiClient.listCoins({
+      owner: senderAddress,
+      coinType,
+      cursor,
+    })
+    for (const coin of page.objects as CoinWithBalance[]) {
+      coinObjects.push(coin)
+      total += BigInt(coin.balance)
+    }
+    cursor = page.hasNextPage ? page.cursor : null
+  } while (cursor && total < amountInSmallestUnit)
+
   const suitableCoin = coinObjects.find(
     (coin: CoinWithBalance) => BigInt(coin.balance) >= amountInSmallestUnit,
   )

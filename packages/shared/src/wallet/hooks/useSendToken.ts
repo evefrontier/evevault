@@ -15,6 +15,7 @@ import {
   executeTokenTransfer,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
+  leavesBalanceForGas,
   refetchTransferQueries,
   useDelayedTransferRefetch,
   useEstimatedGasFee,
@@ -141,7 +142,9 @@ export function useSendToken({
 
   const rawSuiBalance = suiBalanceData?.rawBalance ?? '0'
   const hasZeroSui = !suiBalanceLoading && BigInt(rawSuiBalance) === 0n
-  const hasGas = isSuiCoinType(coinType) || !hasZeroSui
+  const hasGas = isSuiCoinType(coinType)
+    ? !amount || leavesBalanceForGas(amount, rawBalance, decimals)
+    : !hasZeroSui
 
   // Collect validation errors
   const validationErrors = useMemo(() => {

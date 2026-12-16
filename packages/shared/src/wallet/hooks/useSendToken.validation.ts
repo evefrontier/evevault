@@ -31,6 +31,22 @@ export const isPositiveAmountWithinBalance = (
   }
 }
 
+/**
+ * False when the amount is the whole balance. SUI pays its own gas, so a SUI
+ * transfer must leave some behind.
+ */
+export const leavesBalanceForGas = (
+  amount: string,
+  rawBalance: string,
+  decimals: number,
+): boolean => {
+  try {
+    return toSmallestUnit(amount, decimals) < BigInt(rawBalance)
+  } catch {
+    return true
+  }
+}
+
 /** Returns all active errors, not just the first, so the UI can surface every blocking issue at once. */
 export const buildValidationErrors = (
   params: ValidationErrorParams,

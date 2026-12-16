@@ -112,6 +112,40 @@ describe('useSendToken.transaction helpers', () => {
     expect(tx.transferObjects).toHaveBeenCalled()
   })
 
+  it('reads further pages of coins until they cover the amount', async () => {
+    const suiClient = createSuiClient()
+    suiClient.listCoins
+      .mockResolvedValueOnce({
+        objects: [{ objectId: 'coin-1', balance: '200' }],
+        hasNextPage: true,
+        cursor: 'page-2',
+      })
+      .mockResolvedValueOnce({
+        objects: [{ objectId: 'coin-2', balance: '300' }],
+        hasNextPage: true,
+        cursor: 'page-3',
+      })
+
+    await buildTransferTransactionBytes(
+      '0xsender',
+      '0xrecipient',
+      500n,
+      '0xtoken',
+      suiClient as never,
+    )
+
+    expect(suiClient.listCoins).toHaveBeenCalledTimes(2)
+    expect(suiClient.listCoins).toHaveBeenLastCalledWith({
+      owner: '0xsender',
+      coinType: '0xtoken',
+      cursor: 'page-2',
+    })
+    const tx = transactionInstances[0]
+    expect(tx.mergeCoins).toHaveBeenCalledWith({ objectId: 'coin-1' }, [
+      { objectId: 'coin-2' },
+    ])
+  })
+
   it('uses the suitable coin directly without preparing the primary coin for merging', async () => {
     const suiClient = createSuiClient({
       coins: [
