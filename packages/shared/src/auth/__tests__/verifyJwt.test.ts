@@ -2,6 +2,7 @@
 
 import {
   type CryptoKey,
+  errors,
   exportJWK,
   generateKeyPair,
   type JWK,
@@ -19,7 +20,7 @@ vi.mock('#/telemetry/record', () => ({
   recordDuration: vi.fn(),
 }))
 
-import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
+import { isIdTokenRejection, verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { getTenantConfig } from '#/utils/tenantConfig'
 
 const KID = 'test-kid'
@@ -249,5 +250,27 @@ describe('verifyIdTokenForTenant', () => {
     await expect(
       verifyIdTokenForTenant(token, 'stillness' as never),
     ).rejects.toThrow(/no valid "issuer"/i)
+  })
+})
+
+describe('isIdTokenRejection', () => {
+  it.each([
+    new errors.JWSSignatureVerificationFailed(),
+    new errors.JWTClaimValidationFailed('bad iss', {}),
+    new errors.JWTExpired('expired', {}),
+    new errors.JWSInvalid(),
+    new errors.JWTInvalid(),
+    new errors.JWKSNoMatchingKey(),
+    new errors.JOSEAlgNotAllowed(),
+  ])('is true for $name', (error) => {
+    expect(isIdTokenRejection(error)).toBe(true)
+  })
+
+  it.each([
+    new TypeError('Failed to fetch'),
+    new errors.JWKSTimeout(),
+    new Error('discovery failed'),
+  ])('is false for a failed fetch ($name)', (error) => {
+    expect(isIdTokenRejection(error)).toBe(false)
   })
 })
