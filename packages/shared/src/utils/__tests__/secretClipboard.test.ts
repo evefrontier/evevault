@@ -71,6 +71,45 @@ describe('secret clipboard', () => {
     expect(localStorage.getItem(CLEAR_AT_KEY)).toBeNull()
   })
 
+  it('waits for the new deadline when another page copied a secret since', async () => {
+    await copySecretToClipboard('first')
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_MS - 1_000)
+    // Another page copies a secret and moves the shared deadline.
+    localStorage.setItem(CLEAR_AT_KEY, String(Date.now() + SECRET_CLIPBOARD_MS))
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(writeText).not.toHaveBeenCalledWith('')
+
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_MS - 1_000)
+    expect(writeText).toHaveBeenLastCalledWith('')
+  })
+
+  it('keeps a deadline that another page set while the clear was running', async () => {
+    await copySecretToClipboard('first')
+    const later = String(Date.now() + 2 * SECRET_CLIPBOARD_MS)
+    writeText.mockImplementationOnce(async () => {
+      localStorage.setItem(CLEAR_AT_KEY, later)
+    })
+
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_MS)
+
+    expect(localStorage.getItem(CLEAR_AT_KEY)).toBe(later)
+  })
+
+  it('does not clear again on focus after another page finished the clear', async () => {
+    await copySecretToClipboard('secret words')
+    writeText.mockRejectedValueOnce(new Error('Document is not focused'))
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_MS)
+    // Another page completes the clear.
+    localStorage.removeItem(CLEAR_AT_KEY)
+    writeText.mockClear()
+
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
   it('clears at once on start when an earlier page left a clear overdue', async () => {
     localStorage.setItem(CLEAR_AT_KEY, String(Date.now() - 1))
 

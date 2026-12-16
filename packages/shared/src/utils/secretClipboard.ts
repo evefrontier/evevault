@@ -17,9 +17,19 @@ function scheduleClear(delayMs: number): void {
 // A page can only write to the clipboard while focused, and some browsers
 // also need a user action, so a refused write is retried on the next of either.
 async function clearClipboard(): Promise<void> {
+  // Another page may have cleared already, or a later copy moved the deadline.
+  const stored = localStorage.getItem(CLEAR_AT_KEY)
+  if (!stored) return
+  const remainingMs = Number(stored) - Date.now()
+  if (remainingMs > 0) {
+    scheduleClear(remainingMs)
+    return
+  }
   try {
     await navigator.clipboard.writeText('')
-    localStorage.removeItem(CLEAR_AT_KEY)
+    if (localStorage.getItem(CLEAR_AT_KEY) === stored) {
+      localStorage.removeItem(CLEAR_AT_KEY)
+    }
   } catch {
     const retry = () => {
       window.removeEventListener('focus', retry)
