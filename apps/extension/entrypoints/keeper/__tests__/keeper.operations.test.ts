@@ -274,6 +274,28 @@ describe('Keeper EPH_SIGN handler', () => {
     expect(resp.userSignature).toBeUndefined()
   })
 
+  it('returns the signature when the key is rotated while signing', async () => {
+    const actual =
+      await vi.importActual<typeof import('@evevault/shared')>(
+        '@evevault/shared',
+      )
+    mockEncryptWithKey.mockImplementation(actual.encryptWithKey)
+    mockSignTransaction.mockImplementationOnce(async () => {
+      await dispatch({ type: KeeperMessageTypes.ROTATE_KEYPAIR })
+      return { bytes: 'signed-bytes', signature: 'user-signature' }
+    })
+
+    const resp = await dispatch({
+      type: KeeperMessageTypes.EPH_SIGN,
+      msgBytes: [1, 2, 3],
+      scope: 'TransactionData',
+      zkProofData: TEST_ZK_PROOF_DATA,
+    })
+
+    expect(resp.ok).toBe(true)
+    expect(resp.userSignature).toBe('user-signature')
+  })
+
   it('converts msgBytes to Uint8Array and calls signTransaction for TransactionData scope', async () => {
     const resp = await dispatch({
       type: KeeperMessageTypes.EPH_SIGN,

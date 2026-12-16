@@ -206,7 +206,7 @@ export function handleEphSign(
           : await key.signPersonalMessage(msgUint8)
 
       // No signature leaves the keeper once the vault has locked.
-      if (getEphemeralKey() !== key) {
+      if (enforceExpiry() || !getEphemeralKey()) {
         sendResponse({ error: KEEPER_EPH_SIGN_LOCKED_ERROR })
         return
       }
