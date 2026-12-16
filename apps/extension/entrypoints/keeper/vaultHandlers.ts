@@ -146,6 +146,18 @@ export function handleRotateKeypair(
         sessionKey.salt,
       )
 
+      // The vault may have locked, or been unlocked again, during encryption.
+      if (
+        enforceExpiry() ||
+        getSessionKey()?.derivedKey !== sessionKey.derivedKey
+      ) {
+        sendResponse({
+          ok: false,
+          error: 'Vault must be unlocked again before rotating keypair',
+        })
+        return
+      }
+
       // Swap only after encryption succeeds so storage and RAM never diverge.
       keeperReplaceEphemeralKey(newKeypair)
 
@@ -192,6 +204,12 @@ export function handleEphSign(
         scope === 'TransactionData'
           ? await key.signTransaction(msgUint8)
           : await key.signPersonalMessage(msgUint8)
+
+      // No signature leaves the keeper once the vault has locked.
+      if (getEphemeralKey() !== key) {
+        sendResponse({ error: KEEPER_EPH_SIGN_LOCKED_ERROR })
+        return
+      }
 
       sendResponse({
         ok: true,

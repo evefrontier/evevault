@@ -174,6 +174,31 @@ describe('Keeper ROTATE_KEYPAIR handler', () => {
     expect(afterResp.publicKeyBytes).toEqual(originalPkBytes)
   })
 
+  it('does not install the new key when the vault locks during encryption', async () => {
+    await unlockVault()
+    const actual =
+      await vi.importActual<typeof import('@evevault/shared')>(
+        '@evevault/shared',
+      )
+    mockEncryptWithKey.mockImplementationOnce(async (...args) => {
+      await dispatch({ type: KeeperMessageTypes.CLEAR_EPHKEY })
+      return actual.encryptWithKey(
+        ...(args as Parameters<typeof actual.encryptWithKey>),
+      )
+    })
+
+    const rotateResp = await dispatch({
+      type: KeeperMessageTypes.ROTATE_KEYPAIR,
+    })
+
+    expect(rotateResp.ok).toBe(false)
+    expect(rotateResp.error).toBe(
+      'Vault must be unlocked again before rotating keypair',
+    )
+    const after = await dispatch({ type: KeeperMessageTypes.GET_PUBLIC_KEY })
+    expect(after.error).toBe('LOCKED')
+  })
+
   it('returns an unlock-required error when the vault is locked', async () => {
     // Vault is already cleared (afterEach ensures this), so no unlockVault call
     const resp = await dispatch({ type: KeeperMessageTypes.ROTATE_KEYPAIR })
@@ -230,6 +255,23 @@ describe('Keeper EPH_SIGN handler', () => {
     })
 
     expect(resp.error).toBe(KEEPER_EPH_SIGN_LOCKED_ERROR)
+  })
+
+  it('returns no signature when the vault locks while signing', async () => {
+    mockSignTransaction.mockImplementationOnce(async () => {
+      await dispatch({ type: KeeperMessageTypes.CLEAR_EPHKEY })
+      return { bytes: 'signed-bytes', signature: 'user-signature' }
+    })
+
+    const resp = await dispatch({
+      type: KeeperMessageTypes.EPH_SIGN,
+      msgBytes: [1, 2, 3],
+      scope: 'TransactionData',
+      zkProofData: TEST_ZK_PROOF_DATA,
+    })
+
+    expect(resp.error).toBe(KEEPER_EPH_SIGN_LOCKED_ERROR)
+    expect(resp.userSignature).toBeUndefined()
   })
 
   it('converts msgBytes to Uint8Array and calls signTransaction for TransactionData scope', async () => {
