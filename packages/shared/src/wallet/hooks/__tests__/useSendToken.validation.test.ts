@@ -11,14 +11,20 @@ import {
 const ONE_SUI = 1_000_000_000n.toString()
 
 describe('leavesSuiForFees', () => {
-  it('needs the amount plus the estimated fee to fit in the balance', () => {
-    expect(leavesSuiForFees('0.99', ONE_SUI, '0.01')).toBe(true)
-    expect(leavesSuiForFees('0.999999999', ONE_SUI, '0.01')).toBe(false)
+  it('needs the amount plus the gas reserve to fit in the balance', () => {
+    expect(leavesSuiForFees('0.99', ONE_SUI, '10000000', false)).toBe(true)
+    expect(leavesSuiForFees('0.999999999', ONE_SUI, '10000000', false)).toBe(
+      false,
+    )
   })
 
-  it('without an estimate, only refuses the whole balance', () => {
-    expect(leavesSuiForFees('1', ONE_SUI, null)).toBe(false)
-    expect(leavesSuiForFees('0.999999999', ONE_SUI, null)).toBe(true)
+  it('before an estimate arrives, only refuses the whole balance', () => {
+    expect(leavesSuiForFees('1', ONE_SUI, null, false)).toBe(false)
+    expect(leavesSuiForFees('0.5', ONE_SUI, null, false)).toBe(true)
+  })
+
+  it('fails when the estimate failed', () => {
+    expect(leavesSuiForFees('0.999999999', ONE_SUI, null, true)).toBe(false)
   })
 })
 

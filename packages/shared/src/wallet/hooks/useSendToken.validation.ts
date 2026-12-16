@@ -34,21 +34,23 @@ export const isPositiveAmountWithinBalance = (
 }
 
 /**
- * Whether a SUI transfer leaves enough SUI to pay its own fee. With no fee
- * estimate yet, the amount only has to be less than the balance.
+ * Whether a SUI transfer leaves enough SUI to pay its own fee. `gasReserveMist`
+ * is the simulated computation plus storage cost. While no estimate has come
+ * back yet the amount only has to be less than the balance; a failed estimate
+ * fails the check.
  */
 export const leavesSuiForFees = (
   amount: string,
   rawBalance: string,
-  estimatedGasFee: string | null,
+  gasReserveMist: string | null,
+  estimateFailed: boolean,
 ): boolean => {
   try {
     const amountMist = toSmallestUnit(amount, SUI_DECIMALS)
-    if (!estimatedGasFee) return amountMist < BigInt(rawBalance)
-    return (
-      amountMist + toSmallestUnit(estimatedGasFee, SUI_DECIMALS) <=
-      BigInt(rawBalance)
-    )
+    if (!gasReserveMist) {
+      return !estimateFailed && amountMist < BigInt(rawBalance)
+    }
+    return amountMist + BigInt(gasReserveMist) <= BigInt(rawBalance)
   } catch {
     return true
   }

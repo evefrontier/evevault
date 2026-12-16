@@ -153,7 +153,12 @@ export function useSendToken({
     chain,
   })
 
-  const { estimatedGasFee, estimatedGasFeeLoading } = useEstimatedGasFee({
+  const {
+    estimatedGasFee,
+    estimatedGasFeeLoading,
+    gasReserveMist,
+    estimateFailed,
+  } = useEstimatedGasFee({
     formValidForEstimate,
     suiClient,
     getSenderAddress,
@@ -168,7 +173,7 @@ export function useSendToken({
     !isSuiCoinType(coinType) ||
     balanceLoading ||
     !isValidAmount ||
-    leavesSuiForFees(amount, rawBalance, estimatedGasFee)
+    leavesSuiForFees(amount, rawBalance, gasReserveMist, estimateFailed)
 
   // Collect validation errors
   const validationErrors = useMemo(() => {
