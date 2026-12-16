@@ -253,6 +253,12 @@ describe('formatShortDate', () => {
 })
 
 describe('formatDisplayAmount', () => {
+  it('keeps every digit of an amount too large for a number', () => {
+    const formatted = formatDisplayAmount('123456789012345678901.5', 2)
+
+    expect(formatted.replace(/\D/g, '')).toBe('1234567890123456789015')
+  })
+
   it('limits decimal places to 5 by default', () => {
     const result = formatDisplayAmount('1.123456789')
     // Should have at most 5 decimals

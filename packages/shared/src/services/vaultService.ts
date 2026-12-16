@@ -133,15 +133,15 @@ export const ephKeyService = {
   },
 
   /**
-   * Checks if the vault is unlocked
+   * Checks if the vault is unlocked (web only)
    */
   isUnlocked(): boolean {
     if (isWeb()) {
       return webVaultService.isUnlocked()
     }
-    // Extension: would need to check with background script
-    // For now, assume unlocked if we can get the public key
-    return true
+    // The extension's lock state lives in the keeper and can't be read
+    // synchronously.
+    throw new Error('isUnlocked is only available in the web app')
   },
 
   /**

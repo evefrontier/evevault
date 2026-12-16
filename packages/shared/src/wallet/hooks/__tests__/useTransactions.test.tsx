@@ -432,6 +432,22 @@ describe('useTransactionHistory hook (GraphQL)', () => {
     unmount()
   })
 
+  it('does not query on localnet, which has no GraphQL endpoint', () => {
+    const { result, unmount } = renderHook(
+      () =>
+        useTransactionHistory({
+          user: createMockUser(),
+          chain: 'sui:localnet',
+        }),
+      { wrapper: createWrapper(queryClient) },
+    )
+
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(mockGraphQLQuery).not.toHaveBeenCalled()
+
+    unmount()
+  })
+
   it('supports pagination with hasNextPage', async () => {
     const mockResponse = createMockGraphQLResponse(
       [

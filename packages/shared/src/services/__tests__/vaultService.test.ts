@@ -238,10 +238,10 @@ describe('ephKeyService routing', () => {
       expect(result).toBeNull()
     })
 
-    it('returns true for isUnlocked in extension context', () => {
-      // Extension assumes unlocked (would need to check with background)
-      const result = ephKeyService.isUnlocked()
-      expect(result).toBe(true)
+    it('throws for isUnlocked in extension context', () => {
+      expect(() => ephKeyService.isUnlocked()).toThrow(
+        'isUnlocked is only available in the web app',
+      )
     })
 
     it('routes hasKeypair check via getEphemeralPublicKey', async () => {

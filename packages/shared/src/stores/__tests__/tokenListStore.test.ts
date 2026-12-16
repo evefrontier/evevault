@@ -38,6 +38,16 @@ describe('tokenListStore', () => {
     expect(useTokenListStore.getState().tokens[SUI_TESTNET_CHAIN]).toEqual(list)
   })
 
+  it('addToken ignores the same coin written in another address form', () => {
+    const { addToken } = useTokenListStore.getState()
+    addToken(SUI_TESTNET_CHAIN, '0xabc::coin::COIN')
+    const list = useTokenListStore.getState().tokens[SUI_TESTNET_CHAIN]
+
+    addToken(SUI_TESTNET_CHAIN, `0x${'0'.repeat(61)}abc::coin::COIN`)
+
+    expect(useTokenListStore.getState().tokens[SUI_TESTNET_CHAIN]).toEqual(list)
+  })
+
   it('addToken appends a new coin type', () => {
     useTokenListStore.getState().addToken(SUI_DEVNET_CHAIN, '0x9::m::NEW')
     expect(
