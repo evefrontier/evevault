@@ -242,6 +242,7 @@ describe('authStore.initialize() (extension path)', () => {
         refreshedUser.id_token,
         expect.anything(),
       )
+      expect(h.mockRemoveUser).toHaveBeenCalledOnce()
       expect(useAuthStore.getState().user).toBeNull()
     })
 

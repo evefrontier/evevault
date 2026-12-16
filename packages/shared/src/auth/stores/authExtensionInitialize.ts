@@ -70,7 +70,17 @@ async function refreshExtensionUserIfExpired(
   try {
     const refreshedUser = await userManager.signinSilent()
     if (refreshedUser?.id_token) {
-      await verifyIdTokenForTenant(refreshedUser.id_token, getCurrentTenantId())
+      try {
+        await verifyIdTokenForTenant(
+          refreshedUser.id_token,
+          getCurrentTenantId(),
+        )
+      } catch (error) {
+        // signinSilent already stored the renewed user; remove it so the next
+        // start doesn't load it unverified.
+        await userManager.removeUser()
+        throw error
+      }
     }
     return validRefreshedExtensionUser(refreshedUser, network)
   } catch (error) {
