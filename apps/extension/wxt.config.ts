@@ -157,7 +157,7 @@ export default defineConfig(() => {
         // different formats but share the same allowed-host list and
         // 'wasm-unsafe-eval' grant — change both together.
         extension_pages:
-          "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; img-src 'self' data: http://localhost:3000",
+          "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; img-src 'self' data: http://localhost:3000",
       },
     },
     hooks: {
