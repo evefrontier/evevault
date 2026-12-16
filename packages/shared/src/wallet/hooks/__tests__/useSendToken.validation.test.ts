@@ -5,18 +5,20 @@ import {
   canSendToken,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
-  leavesBalanceForGas,
+  leavesSuiForFees,
 } from '#/wallet/hooks/useSendToken.validation'
 
 const ONE_SUI = 1_000_000_000n.toString()
 
-describe('leavesBalanceForGas', () => {
-  it('is false when the amount is the whole balance', () => {
-    expect(leavesBalanceForGas('1', ONE_SUI, SUI_DECIMALS)).toBe(false)
+describe('leavesSuiForFees', () => {
+  it('needs the amount plus the estimated fee to fit in the balance', () => {
+    expect(leavesSuiForFees('0.99', ONE_SUI, '0.01')).toBe(true)
+    expect(leavesSuiForFees('0.999999999', ONE_SUI, '0.01')).toBe(false)
   })
 
-  it('is true when something is left', () => {
-    expect(leavesBalanceForGas('0.999999999', ONE_SUI, SUI_DECIMALS)).toBe(true)
+  it('without an estimate, only refuses the whole balance', () => {
+    expect(leavesSuiForFees('1', ONE_SUI, null)).toBe(false)
+    expect(leavesSuiForFees('0.999999999', ONE_SUI, null)).toBe(true)
   })
 })
 
@@ -73,6 +75,7 @@ describe('buildValidationErrors', () => {
     isWalletUnlocked: true,
     hasBalance: true,
     hasGas: true,
+    leavesSuiForFees: true,
     recipientAddress: '',
     isValidRecipient: true,
     amount: '',
@@ -90,6 +93,7 @@ describe('buildValidationErrors', () => {
       isWalletUnlocked: false,
       hasBalance: false,
       hasGas: false,
+      leavesSuiForFees: false,
       recipientAddress: '0xabc',
       isValidRecipient: false,
       amount: '1',
@@ -102,6 +106,7 @@ describe('buildValidationErrors', () => {
       'Wallet not ready',
       'Insufficient balance',
       'No SUI for gas (required for transaction fees)',
+      'Leave some SUI for transaction fees',
       'Invalid Sui address',
       'Invalid amount',
     ])
@@ -151,6 +156,7 @@ describe('canSendToken', () => {
     isWalletUnlocked: true,
     hasBalance: true,
     hasGas: true,
+    leavesSuiForFees: true,
     isValidRecipient: true,
     isValidAmount: true,
   }

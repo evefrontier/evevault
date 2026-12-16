@@ -15,5 +15,5 @@ export {
   canSendToken,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
-  leavesBalanceForGas,
+  leavesSuiForFees,
 } from './useSendToken.validation'

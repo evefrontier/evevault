@@ -141,9 +141,53 @@ describe('useSendToken.transaction helpers', () => {
       cursor: 'page-2',
     })
     const tx = transactionInstances[0]
-    expect(tx.mergeCoins).toHaveBeenCalledWith({ objectId: 'coin-1' }, [
-      { objectId: 'coin-2' },
+    expect(tx.mergeCoins).toHaveBeenCalledWith({ objectId: 'coin-2' }, [
+      { objectId: 'coin-1' },
     ])
+  })
+
+  it('merges only the largest coins needed to cover the amount', async () => {
+    const suiClient = createSuiClient({
+      coins: [
+        { objectId: 'small-1', balance: '10' },
+        { objectId: 'large', balance: '400' },
+        { objectId: 'small-2', balance: '20' },
+        { objectId: 'medium', balance: '150' },
+      ],
+    })
+
+    await buildTransferTransactionBytes(
+      '0xsender',
+      '0xrecipient',
+      500n,
+      '0xtoken',
+      suiClient as never,
+    )
+
+    const tx = transactionInstances[0]
+    expect(tx.mergeCoins).toHaveBeenCalledWith({ objectId: 'large' }, [
+      { objectId: 'medium' },
+    ])
+    expect(tx.splitCoins).toHaveBeenCalledWith({ objectId: 'large' }, [500n])
+  })
+
+  it('refuses an amount spread over too many coins', async () => {
+    const suiClient = createSuiClient({
+      coins: Array.from({ length: 300 }, (_, index) => ({
+        objectId: `coin-${index}`,
+        balance: '1',
+      })),
+    })
+
+    await expect(
+      buildTransferTransactionBytes(
+        '0xsender',
+        '0xrecipient',
+        300n,
+        '0xtoken',
+        suiClient as never,
+      ),
+    ).rejects.toThrow('spread over too many coin objects')
   })
 
   it('uses the suitable coin directly without preparing the primary coin for merging', async () => {

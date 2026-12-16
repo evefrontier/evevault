@@ -1,3 +1,4 @@
+import { SUI_DECIMALS } from '@mysten/sui/utils'
 import { toSmallestUnit } from '#/utils'
 
 type ValidationErrorParams = {
@@ -6,6 +7,7 @@ type ValidationErrorParams = {
   isWalletUnlocked: boolean
   hasBalance: boolean
   hasGas: boolean
+  leavesSuiForFees: boolean
   recipientAddress: string
   isValidRecipient: boolean
   amount: string
@@ -32,16 +34,21 @@ export const isPositiveAmountWithinBalance = (
 }
 
 /**
- * False when the amount is the whole balance. SUI pays its own gas, so a SUI
- * transfer must leave some behind.
+ * Whether a SUI transfer leaves enough SUI to pay its own fee. With no fee
+ * estimate yet, the amount only has to be less than the balance.
  */
-export const leavesBalanceForGas = (
+export const leavesSuiForFees = (
   amount: string,
   rawBalance: string,
-  decimals: number,
+  estimatedGasFee: string | null,
 ): boolean => {
   try {
-    return toSmallestUnit(amount, decimals) < BigInt(rawBalance)
+    const amountMist = toSmallestUnit(amount, SUI_DECIMALS)
+    if (!estimatedGasFee) return amountMist < BigInt(rawBalance)
+    return (
+      amountMist + toSmallestUnit(estimatedGasFee, SUI_DECIMALS) <=
+      BigInt(rawBalance)
+    )
   } catch {
     return true
   }
@@ -57,6 +64,7 @@ export const buildValidationErrors = (
     errorWhen(!params.isWalletUnlocked, 'Wallet not ready'),
     errorWhen(!params.hasBalance, 'Insufficient balance'),
     errorWhen(!params.hasGas, 'No SUI for gas (required for transaction fees)'),
+    errorWhen(!params.leavesSuiForFees, 'Leave some SUI for transaction fees'),
     errorWhen(
       Boolean(params.recipientAddress && !params.isValidRecipient),
       'Invalid Sui address',
@@ -74,6 +82,7 @@ export const canSendToken = ({
   isWalletUnlocked,
   hasBalance,
   hasGas,
+  leavesSuiForFees,
   isValidRecipient,
   isValidAmount,
 }: Omit<ValidationErrorParams, 'recipientAddress' | 'amount'>): boolean => {
@@ -83,6 +92,7 @@ export const canSendToken = ({
     isWalletUnlocked,
     hasBalance,
     hasGas,
+    leavesSuiForFees,
     isValidRecipient,
     isValidAmount,
   ].every(Boolean)

@@ -15,7 +15,7 @@ import {
   executeTokenTransfer,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
-  leavesBalanceForGas,
+  leavesSuiForFees,
   refetchTransferQueries,
   useDelayedTransferRefetch,
   useEstimatedGasFee,
@@ -142,50 +142,7 @@ export function useSendToken({
 
   const rawSuiBalance = suiBalanceData?.rawBalance ?? '0'
   const hasZeroSui = !suiBalanceLoading && BigInt(rawSuiBalance) === 0n
-  const hasGas = isSuiCoinType(coinType)
-    ? !amount || leavesBalanceForGas(amount, rawBalance, decimals)
-    : !hasZeroSui
-
-  // Collect validation errors
-  const validationErrors = useMemo(() => {
-    return buildValidationErrors({
-      isNetworkReady,
-      isAuthenticated,
-      isWalletUnlocked,
-      hasBalance,
-      hasGas,
-      recipientAddress,
-      isValidRecipient,
-      amount,
-      isValidAmount,
-    })
-  }, [
-    isNetworkReady,
-    isAuthenticated,
-    isWalletUnlocked,
-    hasBalance,
-    hasGas,
-    isValidRecipient,
-    isValidAmount,
-    recipientAddress,
-    amount,
-  ])
-
-  const canSend = canSendToken({
-    isNetworkReady,
-    isAuthenticated,
-    isWalletUnlocked,
-    hasBalance,
-    hasGas,
-    isValidRecipient,
-    isValidAmount,
-  })
-
-  const suiForGasWarning =
-    !suiBalanceLoading && !isSuiCoinType(coinType) && hasZeroSui
-      ? 'You have no SUI balance. SUI is required to pay for transaction fees.'
-      : null
-  const showFaucetTestSui = !suiBalanceLoading && hasZeroSui
+  const hasGas = isSuiCoinType(coinType) || !hasZeroSui
 
   const formValidForEstimate = isFormValidForEstimate({
     isValidRecipient,
@@ -205,6 +162,57 @@ export function useSendToken({
     recipientAddress,
     coinType,
   })
+
+  // SUI pays its own fee, so a SUI send has to leave the fee behind.
+  const suiSendLeavesFees =
+    !isSuiCoinType(coinType) ||
+    balanceLoading ||
+    !isValidAmount ||
+    leavesSuiForFees(amount, rawBalance, estimatedGasFee)
+
+  // Collect validation errors
+  const validationErrors = useMemo(() => {
+    return buildValidationErrors({
+      isNetworkReady,
+      isAuthenticated,
+      isWalletUnlocked,
+      hasBalance,
+      hasGas,
+      leavesSuiForFees: suiSendLeavesFees,
+      recipientAddress,
+      isValidRecipient,
+      amount,
+      isValidAmount,
+    })
+  }, [
+    isNetworkReady,
+    isAuthenticated,
+    isWalletUnlocked,
+    hasBalance,
+    hasGas,
+    suiSendLeavesFees,
+    isValidRecipient,
+    isValidAmount,
+    recipientAddress,
+    amount,
+  ])
+
+  const canSend = canSendToken({
+    isNetworkReady,
+    isAuthenticated,
+    isWalletUnlocked,
+    hasBalance,
+    hasGas,
+    leavesSuiForFees: suiSendLeavesFees,
+    isValidRecipient,
+    isValidAmount,
+  })
+
+  const suiForGasWarning =
+    !suiBalanceLoading && !isSuiCoinType(coinType) && hasZeroSui
+      ? 'You have no SUI balance. SUI is required to pay for transaction fees.'
+      : null
+  const showFaucetTestSui = !suiBalanceLoading && hasZeroSui
 
   const send = useCallback(async () => {
     if (!canSend) {
