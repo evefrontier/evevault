@@ -2,6 +2,7 @@ import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import {
   createRemoteJWKSet,
   customFetch,
+  errors,
   type JWTPayload,
   jwtVerify,
 } from 'jose'
@@ -78,4 +79,21 @@ export async function verifyIdTokenForTenant(
     audience: clientId,
   })
   return payload
+}
+
+/**
+ * True when verification failed because of the token itself (signature,
+ * claims, expiry, no matching key), not because the keys or discovery
+ * document could not be fetched.
+ */
+export function isIdTokenRejection(error: unknown): boolean {
+  return (
+    error instanceof errors.JWSSignatureVerificationFailed ||
+    error instanceof errors.JWTClaimValidationFailed ||
+    error instanceof errors.JWTExpired ||
+    error instanceof errors.JWSInvalid ||
+    error instanceof errors.JWTInvalid ||
+    error instanceof errors.JWKSNoMatchingKey ||
+    error instanceof errors.JOSEAlgNotAllowed
+  )
 }

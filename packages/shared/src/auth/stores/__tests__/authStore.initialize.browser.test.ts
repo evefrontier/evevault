@@ -232,9 +232,9 @@ describe('authStore.initialize() (extension path)', () => {
       )
       h.mockResolveExpiresAt.mockReturnValue(PAST)
       h.mockSigninSilent.mockResolvedValue(refreshedUser)
-      h.mockVerifyIdTokenForTenant.mockRejectedValueOnce(
-        new Error('bad signature'),
-      )
+      const rejection = new Error('bad signature')
+      rejection.name = 'JWSSignatureVerificationFailed'
+      h.mockVerifyIdTokenForTenant.mockRejectedValueOnce(rejection)
 
       await useAuthStore.getState().initialize()
 
@@ -243,6 +243,30 @@ describe('authStore.initialize() (extension path)', () => {
         expect.anything(),
       )
       expect(h.mockRemoveUser).toHaveBeenCalledOnce()
+      expect(useAuthStore.getState().user).toBeNull()
+    })
+
+    it('keeps the stored session when the renewed id token could not be checked', async () => {
+      const refreshedUser = makeUser({
+        id_token: makeJwt({ sub: 'user-1', iat: 2000, exp: FUTURE }),
+      })
+      h.mockGetJwt.mockResolvedValue(makeStoredJwt({ expires_at: PAST }))
+      h.mockUserToJwtResponse.mockReturnValue(
+        makeStoredJwt({ expires_at: PAST }),
+      )
+      h.mockResolveExpiresAt.mockReturnValue(PAST)
+      h.mockSigninSilent.mockResolvedValue(refreshedUser)
+      h.mockVerifyIdTokenForTenant.mockRejectedValueOnce(
+        new TypeError('Failed to fetch'),
+      )
+
+      await useAuthStore.getState().initialize()
+
+      expect(h.mockVerifyIdTokenForTenant).toHaveBeenCalledWith(
+        refreshedUser.id_token,
+        expect.anything(),
+      )
+      expect(h.mockRemoveUser).not.toHaveBeenCalled()
       expect(useAuthStore.getState().user).toBeNull()
     })
 

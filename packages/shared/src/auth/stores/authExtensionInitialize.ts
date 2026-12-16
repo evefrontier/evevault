@@ -1,7 +1,7 @@
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { User } from 'oidc-client-ts'
 import { getJwt } from '#/auth/storageService'
-import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
+import { isIdTokenRejection, verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { getCurrentTenantId } from '#/stores/tenantStore'
 import { createLogger } from '#/utils'
 import {
@@ -76,9 +76,12 @@ async function refreshExtensionUserIfExpired(
           getCurrentTenantId(),
         )
       } catch (error) {
-        // signinSilent already stored the renewed user; remove it so the next
-        // start doesn't load it unverified.
-        await userManager.removeUser()
+        // signinSilent already stored the renewed user. A token that fails
+        // verification is removed so the next start doesn't load it; a failed
+        // key or discovery fetch leaves the session in place.
+        if (isIdTokenRejection(error)) {
+          await userManager.removeUser()
+        }
         throw error
       }
     }
