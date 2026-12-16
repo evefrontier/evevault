@@ -222,6 +222,29 @@ describe('authStore.initialize() (extension path)', () => {
       expect(h.mockEnrichUser).toHaveBeenCalledWith(expect.any(User))
     })
 
+    it('verifies the renewed id token and drops the session when it fails', async () => {
+      const refreshedUser = makeUser({
+        id_token: makeJwt({ sub: 'user-1', iat: 2000, exp: FUTURE }),
+      })
+      h.mockGetJwt.mockResolvedValue(makeStoredJwt({ expires_at: PAST }))
+      h.mockUserToJwtResponse.mockReturnValue(
+        makeStoredJwt({ expires_at: PAST }),
+      )
+      h.mockResolveExpiresAt.mockReturnValue(PAST)
+      h.mockSigninSilent.mockResolvedValue(refreshedUser)
+      h.mockVerifyIdTokenForTenant.mockRejectedValueOnce(
+        new Error('bad signature'),
+      )
+
+      await useAuthStore.getState().initialize()
+
+      expect(h.mockVerifyIdTokenForTenant).toHaveBeenCalledWith(
+        refreshedUser.id_token,
+        expect.anything(),
+      )
+      expect(useAuthStore.getState().user).toBeNull()
+    })
+
     it('sets user to null when silent renew fails', async () => {
       h.mockGetJwt.mockResolvedValue(makeStoredJwt({ expires_at: PAST }))
       h.mockUserToJwtResponse.mockReturnValue(
