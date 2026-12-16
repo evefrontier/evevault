@@ -76,11 +76,15 @@ async function refreshExtensionUserIfExpired(
           getCurrentTenantId(),
         )
       } catch (error) {
-        // signinSilent already stored the renewed user. A token that fails
-        // verification is removed so the next start doesn't load it; a failed
-        // key or discovery fetch leaves the session in place.
+        // signinSilent already stored the renewed user. A rejected token is
+        // removed. When the keys or discovery document could not be fetched,
+        // the expired user is stored again with the renewed refresh token, so
+        // the next start renews and verifies again.
         if (isIdTokenRejection(error)) {
           await userManager.removeUser()
+        } else {
+          user.refresh_token = refreshedUser.refresh_token ?? user.refresh_token
+          await userManager.storeUser(user)
         }
         throw error
       }

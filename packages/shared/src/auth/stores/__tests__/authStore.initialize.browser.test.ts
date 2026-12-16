@@ -246,9 +246,10 @@ describe('authStore.initialize() (extension path)', () => {
       expect(useAuthStore.getState().user).toBeNull()
     })
 
-    it('keeps the stored session when the renewed id token could not be checked', async () => {
+    it('stores the expired user with the renewed refresh token when the id token could not be checked', async () => {
       const refreshedUser = makeUser({
         id_token: makeJwt({ sub: 'user-1', iat: 2000, exp: FUTURE }),
+        refresh_token: 'rotated-refresh-token',
       })
       h.mockGetJwt.mockResolvedValue(makeStoredJwt({ expires_at: PAST }))
       h.mockUserToJwtResponse.mockReturnValue(
@@ -267,6 +268,9 @@ describe('authStore.initialize() (extension path)', () => {
         expect.anything(),
       )
       expect(h.mockRemoveUser).not.toHaveBeenCalled()
+      const restored = h.mockStoreUser.mock.calls.at(-1)?.[0] as User
+      expect(restored.refresh_token).toBe('rotated-refresh-token')
+      expect(restored.id_token).not.toBe(refreshedUser.id_token)
       expect(useAuthStore.getState().user).toBeNull()
     })
 
