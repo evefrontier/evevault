@@ -57,6 +57,26 @@ describe('handleUnlockVault throttling', () => {
     })
   })
 
+  it('runs unlocks one at a time, so a pause set by one stops the next', async () => {
+    let paused = 0
+    mocks.unlockPausedForMs.mockImplementation(async () => paused)
+    mocks.recordUnlockFailure.mockImplementation(async () => {
+      paused = 30_000
+    })
+    mocks.send.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return { ok: false, error: 'Decryption failed' }
+    })
+
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        handleUnlockVault(message, sender, vi.fn()),
+      ),
+    )
+
+    expect(mocks.send).toHaveBeenCalledOnce()
+  })
+
   it('gives a long pause in minutes', async () => {
     mocks.unlockPausedForMs.mockResolvedValue(15 * 60_000)
     const sendResponse = vi.fn()

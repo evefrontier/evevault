@@ -53,6 +53,8 @@ function formatPause(ms: number): string {
   return `${minutes} minute${minutes === 1 ? '' : 's'}`
 }
 
+let unlockQueue: Promise<void> = Promise.resolve()
+
 /**
  * Handles UNLOCK_VAULT message - decrypts and loads the ephemeral key into keeper
  */
@@ -72,6 +74,15 @@ export async function handleUnlockVault(
     })
     return true
   }
+
+  // One unlock at a time, so each attempt sees the failures recorded by the
+  // ones before it.
+  const previousUnlock = unlockQueue
+  let finished!: () => void
+  unlockQueue = new Promise<void>((resolve) => {
+    finished = resolve
+  })
+  await previousUnlock
 
   try {
     const pausedMs = await unlockPausedForMs()
@@ -119,6 +130,8 @@ export async function handleUnlockVault(
       ok: false,
       error: error instanceof Error ? error.message : 'Unknown error',
     })
+  } finally {
+    finished()
   }
 }
 
