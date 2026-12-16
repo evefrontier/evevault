@@ -1,9 +1,17 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { mockCopyToClipboard, mockShowToast } = vi.hoisted(() => ({
-  mockCopyToClipboard: vi.fn(),
-  mockShowToast: vi.fn(),
+const { mockCopyToClipboard, mockCopySecret, mockShowToast } = vi.hoisted(
+  () => ({
+    mockCopyToClipboard: vi.fn(),
+    mockCopySecret: vi.fn(),
+    mockShowToast: vi.fn(),
+  }),
+)
+
+vi.mock('#/utils/secretClipboard', () => ({
+  SECRET_CLIPBOARD_MS: 60_000,
+  copySecretToClipboard: (...args: unknown[]) => mockCopySecret(...args),
 }))
 
 vi.mock('#/utils/address', () => ({
@@ -60,5 +68,21 @@ describe('useCopyToClipboard', () => {
 
     expect(success).toBe(false)
     expect(mockShowToast).toHaveBeenCalledWith('Copy failed', 4500)
+  })
+
+  it('copies a secret through the clearing helper and says when it is cleared', async () => {
+    mockCopySecret.mockResolvedValue(true)
+    const { result } = renderHook(() => useCopyToClipboard())
+
+    await act(async () => {
+      await result.current.copySecret('secret words')
+    })
+
+    expect(mockCopySecret).toHaveBeenCalledWith('secret words')
+    expect(mockCopyToClipboard).not.toHaveBeenCalled()
+    expect(mockShowToast).toHaveBeenCalledWith(
+      'Copied. The clipboard is cleared in 60 seconds.',
+      2000,
+    )
   })
 })

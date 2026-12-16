@@ -9,7 +9,11 @@ import '@evevault/shared/theme/global.css'
 import { applyTheme } from '@evevault/shared/theme'
 import './styles/index.css'
 import { Button, ToastProvider } from '@evevault/shared/components'
-import { createLogger, renderBootError } from '@evevault/shared/utils'
+import {
+  clearPendingSecretFromClipboard,
+  createLogger,
+  renderBootError,
+} from '@evevault/shared/utils'
 import { requestPersistentStorage } from '@/lib/persistentStorage'
 import { initWebTelemetry } from '@/lib/telemetry'
 
@@ -23,6 +27,8 @@ applyTheme('dark')
 void requestPersistentStorage()
 
 initWebTelemetry()
+
+clearPendingSecretFromClipboard()
 
 // Error boundary component
 class ErrorBoundary extends React.Component<
