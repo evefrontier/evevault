@@ -183,6 +183,7 @@ export function handleEphSign(
     sendResponse({ error: KEEPER_EPH_SIGN_LOCKED_ERROR })
     return false
   }
+  const unlockSession = getSessionKey()?.derivedKey
   // Capture the current key before async work so a later lock does not mutate it.
   ;(async () => {
     try {
@@ -205,8 +206,13 @@ export function handleEphSign(
           ? await key.signTransaction(msgUint8)
           : await key.signPersonalMessage(msgUint8)
 
-      // No signature leaves the keeper once the vault has locked.
-      if (enforceExpiry() || !getEphemeralKey()) {
+      // No signature leaves the keeper once the vault has locked, even if it
+      // has been unlocked again since.
+      if (
+        enforceExpiry() ||
+        !getEphemeralKey() ||
+        getSessionKey()?.derivedKey !== unlockSession
+      ) {
         sendResponse({ error: KEEPER_EPH_SIGN_LOCKED_ERROR })
         return
       }

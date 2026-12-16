@@ -274,6 +274,24 @@ describe('Keeper EPH_SIGN handler', () => {
     expect(resp.userSignature).toBeUndefined()
   })
 
+  it('returns no signature when the vault locks and unlocks again while signing', async () => {
+    mockSignTransaction.mockImplementationOnce(async () => {
+      await dispatch({ type: KeeperMessageTypes.CLEAR_EPHKEY })
+      await unlockVault()
+      return { bytes: 'signed-bytes', signature: 'user-signature' }
+    })
+
+    const resp = await dispatch({
+      type: KeeperMessageTypes.EPH_SIGN,
+      msgBytes: [1, 2, 3],
+      scope: 'TransactionData',
+      zkProofData: TEST_ZK_PROOF_DATA,
+    })
+
+    expect(resp.error).toBe(KEEPER_EPH_SIGN_LOCKED_ERROR)
+    expect(resp.userSignature).toBeUndefined()
+  })
+
   it('returns the signature when the key is rotated while signing', async () => {
     const actual =
       await vi.importActual<typeof import('@evevault/shared')>(
