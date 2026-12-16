@@ -66,7 +66,7 @@ function parsePendingMessage(pendingAction: unknown): PendingPersonalMessage {
 }
 
 function SignPersonalMessage() {
-  const { chain, isLocalnet, sign } = useWalletSigningContext()
+  const { chain, isLocalnet, sign, senderAddress } = useWalletSigningContext()
   const {
     pending: pendingMessage,
     loading,
@@ -142,7 +142,7 @@ function SignPersonalMessage() {
       loadingMessage="Loading message..."
       chain={chain || SUI_TESTNET_CHAIN}
       dapp={pendingMessage?.dapp}
-      accountAddress={pendingMessage?.account?.address}
+      accountAddress={senderAddress ?? undefined}
       requestKind="Personal message"
       requireAcknowledgement={message?.readable === false}
       acknowledgementLabel={BINARY_MESSAGE_ACKNOWLEDGEMENT}
