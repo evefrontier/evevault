@@ -166,6 +166,14 @@ export default defineConfig(() => {
       // release builds only so the Web Store doesn't flag it as unused.
       'build:manifestGenerated'(wxt, manifest) {
         if (process.env.NODE_ENV !== 'development') {
+          // Images come from the dev server only in dev builds.
+          const csp = manifest.content_security_policy
+          if (typeof csp === 'object' && csp.extension_pages) {
+            csp.extension_pages = csp.extension_pages.replace(
+              ' http://localhost:3000',
+              '',
+            )
+          }
           manifest.permissions = manifest.permissions?.filter(
             (p) => p !== 'scripting',
           )
