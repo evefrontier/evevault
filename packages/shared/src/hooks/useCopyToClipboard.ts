@@ -5,7 +5,7 @@ import {
   SECRET_CLIPBOARD_MS,
 } from '#/utils/secretClipboard'
 
-const SECRET_COPIED_MESSAGE = `Copied. The clipboard is cleared in ${SECRET_CLIPBOARD_MS / 1000} seconds.`
+const SECRET_COPIED_MESSAGE = `Copied. The clipboard is cleared after ${SECRET_CLIPBOARD_MS / 1000} seconds, or when the vault is next opened.`
 
 export function useCopyToClipboard(
   successMessage: string = 'Copied!',

@@ -19,10 +19,10 @@ export const EVEVAULT_STORAGE_KEYS = [
 /** Extension-only persisted dApp permission store. */
 export const DAPP_PERMISSIONS_STORAGE_KEY = 'dappPermissions'
 
-/** Extension-only chrome.storage.local keys explicitly cleared on vault reset. */
 /** chrome.storage.local key counting wrong PINs since the last unlock. */
 export const UNLOCK_ATTEMPTS_STORAGE_KEY = 'unlockAttempts'
 
+/** Extension-only chrome.storage.local keys explicitly cleared on vault reset. */
 export const EXTENSION_EXTRA_KEYS = [
   'pendingAction',
   'transactionResult',

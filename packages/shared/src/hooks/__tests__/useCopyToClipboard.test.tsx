@@ -81,7 +81,7 @@ describe('useCopyToClipboard', () => {
     expect(mockCopySecret).toHaveBeenCalledWith('secret words')
     expect(mockCopyToClipboard).not.toHaveBeenCalled()
     expect(mockShowToast).toHaveBeenCalledWith(
-      'Copied. The clipboard is cleared in 60 seconds.',
+      'Copied. The clipboard is cleared after 60 seconds, or when the vault is next opened.',
       2000,
     )
   })
