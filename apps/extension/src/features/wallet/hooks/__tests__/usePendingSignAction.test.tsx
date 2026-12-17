@@ -38,7 +38,13 @@ const AUTH_STUB = {
   getZkProof: vi.fn(),
 }
 
-function makeOptions(parsePending = vi.fn(async (a: unknown) => a)) {
+type TestPending = { windowId: number; requestId?: string }
+
+function makeOptions(
+  parsePending: (raw: unknown) => Promise<TestPending> = vi.fn(
+    async (a: unknown) => a as TestPending,
+  ),
+) {
   return {
     parsePending,
     missingError: 'No pending action',
@@ -94,7 +100,7 @@ describe('usePendingSignAction', () => {
       const raw = { windowId: 1, requestId: 'req-1' }
       stubStorage(raw)
       const parsePending = vi.fn(async (input: unknown) => ({
-        ...(input as object),
+        ...(input as TestPending),
         parsed: true as const,
       }))
       const { result } = renderHook(() =>

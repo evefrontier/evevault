@@ -4,9 +4,17 @@ import type { Browser } from 'wxt/browser'
 import { connectDapp, handleDappLogin } from '../dappLogin'
 import { checkKeeperUnlocked } from '../keeperHelpers'
 
+// The promise overload of storage.local.get.
+type StorageGet = (
+  keys?: string | string[] | null,
+) => Promise<Record<string, unknown>>
+
 const { mocks, logger } = vi.hoisted(() => {
   const deviceState = {
-    ephemeralKeyPairSecretKey: { iv: 'iv', data: 'data' },
+    ephemeralKeyPairSecretKey: { iv: 'iv', data: 'data' } as {
+      iv: string
+      data: string
+    } | null,
     ephemeralPublicKey: { flag: vi.fn() },
     networkData: {},
     initializeForChain: vi.fn(),
@@ -675,9 +683,11 @@ describe('handleDappLogin', () => {
           },
         },
       }
-      vi.mocked(browser.storage.local.get).mockResolvedValue(connected)
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue(
+        connected,
+      )
       mockGetZkLoginAddress.mockImplementation(async () => {
-        vi.mocked(browser.storage.local.get).mockResolvedValue({})
+        vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({})
         return { address: '0xzk', publicKey: 'AQID', salt: '99' }
       })
       mocks.requestConnectApproval.mockResolvedValue('rejected')
@@ -694,7 +704,7 @@ describe('handleDappLogin', () => {
     })
 
     it('does not ask again for a site already connected on the chain', async () => {
-      vi.mocked(browser.storage.local.get).mockResolvedValue({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
         dappPermissions: {
           'https://dapp.example': {
             origin: 'https://dapp.example',
@@ -724,7 +734,7 @@ describe('handleDappLogin', () => {
     } as Browser.runtime.MessageSender
 
     function seedPermission(chains: string[]) {
-      vi.mocked(browser.storage.local.get).mockResolvedValue({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
         dappPermissions: {
           'https://dapp.example': {
             origin: 'https://dapp.example',
@@ -833,7 +843,7 @@ describe('handleDappLogin', () => {
     it('declines without restoring the permission when the site disconnects during the account lookup', async () => {
       seedPermission(['sui:testnet'])
       mockGetZkLoginAddress.mockImplementation(async () => {
-        vi.mocked(browser.storage.local.get).mockResolvedValue({})
+        vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({})
         return { address: '0xzk', publicKey: 'AQID', salt: '99' }
       })
 
@@ -876,7 +886,11 @@ describe('handleDappLogin', () => {
       flow: Promise<string>,
       reply: 'auth_error' | 'auth_success' = 'auth_error',
     ) {
-      vi.mocked(browser.identity.launchWebAuthFlow).mockReturnValue(flow)
+      vi.mocked(
+        browser.identity.launchWebAuthFlow as (
+          details: Browser.identity.WebAuthFlowDetails,
+        ) => Promise<string | undefined>,
+      ).mockReturnValue(flow)
       await handleDappLogin(
         { id: 'oauth' },
         {

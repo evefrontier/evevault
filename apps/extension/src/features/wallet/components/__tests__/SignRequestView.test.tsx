@@ -1,5 +1,7 @@
+import { createMockUser } from '@evevault/shared/testing'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { useSignPopupAuth } from '@/features/wallet/hooks'
 import { SignRequestView } from '../SignRequestView'
 
 vi.mock('@/features/wallet/components/SignPopupAuthGate', () => ({
@@ -53,14 +55,18 @@ vi.mock('@evevault/shared/components', async (importOriginal) => {
   }
 })
 
-const AUTH_STUB = {
+const AUTH_STUB: ReturnType<typeof useSignPopupAuth> = {
   isLocked: false,
   lockChecked: true,
   isPinSet: true,
   unlock: vi.fn(),
-  user: { id_token: 'tok' },
+  lock: vi.fn(),
+  user: createMockUser({ tokens: { idToken: 'tok' } }),
   loading: false,
   login: vi.fn(),
+  maxEpoch: null,
+  getZkProof: vi.fn(),
+  ephemeralPublicKey: null,
 }
 
 function defaultProps(overrides = {}) {

@@ -382,7 +382,7 @@ describe('EveVaultWallet', () => {
     wallet.features[StandardEvents].on('change', listener)
 
     vi.mocked(window.postMessage).mockClear()
-    const disconnect = wallet.features[StandardDisconnect].disconnect()
+    const disconnect = wallet.features[StandardDisconnect]?.disconnect()
 
     expect(lastPostedMessage()).toEqual({
       __to: 'Eve Vault',
@@ -396,7 +396,7 @@ describe('EveVaultWallet', () => {
     // Repeated disconnects still revoke stored origin permission, but should
     // not emit another account-change event once accounts are already cleared.
     vi.mocked(window.postMessage).mockClear()
-    const repeatedDisconnect = wallet.features[StandardDisconnect].disconnect()
+    const repeatedDisconnect = wallet.features[StandardDisconnect]?.disconnect()
 
     expect(lastPostedMessage()).toEqual({
       __to: 'Eve Vault',
@@ -421,7 +421,7 @@ describe('EveVaultWallet', () => {
     const listener = vi.fn()
     wallet.features[StandardEvents].on('change', listener)
 
-    const disconnect = wallet.features[StandardDisconnect].disconnect()
+    const disconnect = wallet.features[StandardDisconnect]?.disconnect()
     dispatchVaultMessage({
       type: 'disconnect_error',
       error: { message: 'revocation failed' },

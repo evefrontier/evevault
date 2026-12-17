@@ -1,4 +1,5 @@
 import { CONTEXT_STORAGE_KEY } from '@evevault/shared/utils'
+import type { SuiChain } from '@mysten/wallet-standard'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildExtensionAuthSuccessToken,
@@ -12,7 +13,7 @@ import {
 
 const { mockSendToTab, mockGetChain, mockDecodeJwt } = vi.hoisted(() => ({
   mockSendToTab: vi.fn(),
-  mockGetChain: vi.fn(() => 'sui:testnet' as const),
+  mockGetChain: vi.fn((): SuiChain => 'sui:testnet'),
   mockDecodeJwt: vi.fn(),
 }))
 

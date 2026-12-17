@@ -209,17 +209,17 @@ type ExecuteSponsoredTxOptions = {
   preparationId: string
   zkSignature: string
   target: TabDocument
-  messageId: string
+  messageId: string | undefined
 }
 
 // Sends a sign_sponsored_transaction_error to the requesting document, or logs a
 // warning if there's none to send to (e.g. request came from a background context).
 function sendSponsoredError(
   target: TabDocument | undefined,
-  messageId: string,
+  messageId: string | undefined,
   error: string,
 ): void {
-  if (target) {
+  if (target && messageId) {
     sendToTab(target, {
       type: 'sign_sponsored_transaction_error',
       error,
@@ -257,23 +257,25 @@ async function executeSponsoredTx({
         Date.now() - submittedAt,
       )
     }
-    sendToTab(target, {
-      type: 'sign_success',
-      digest,
-      executionStatus,
-      id: messageId,
-    })
+    if (messageId) {
+      sendToTab(target, {
+        type: 'sign_success',
+        digest,
+        executionStatus,
+        id: messageId,
+      })
+    }
   } catch (err) {
     log.error('Sponsored execute failed', err)
     recordCount('vault_tx_submit_total', {
       source: 'sponsored',
       outcome: 'rpc_error',
     })
-    sendToTab(target, {
-      type: 'sign_sponsored_transaction_error',
-      error: err instanceof Error ? err.message : 'Unknown error occurred',
-      id: messageId,
-    })
+    sendSponsoredError(
+      target,
+      messageId,
+      err instanceof Error ? err.message : 'Unknown error occurred',
+    )
   }
 }
 

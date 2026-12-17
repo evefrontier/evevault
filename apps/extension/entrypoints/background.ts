@@ -7,7 +7,6 @@ import { keeperHost } from '../src/lib/background/keeper/keeperHost'
 import { recordStaleApprovalAbandoned } from '../src/lib/background/telemetry/signTelemetry'
 import { initBackgroundTelemetry } from '../src/lib/telemetry'
 
-// @ts-expect-error
 export default defineBackground(() => {
   // Warm up the keeper on startup (don't wait for ready)
   keeperHost.ensureReady(false)

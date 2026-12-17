@@ -1,3 +1,4 @@
+import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { storeJwt } from '@evevault/shared'
 import {
   exchangeCodeForToken,
@@ -106,7 +107,7 @@ type OAuthCallbackContext = {
   additionalIds: string[]
   chain: ReturnType<typeof getCurrentChain>
   chromeRedirectUri: string
-  tenant: string
+  tenant: TenantId
   codeVerifier: string
   state: string
   nonce: string
@@ -691,7 +692,7 @@ async function prepareVaultForConnect(
 async function launchOAuthConnect(
   { id, additionalIds, target, dappContext }: DappConnectRequest,
   chain: ReturnType<typeof getCurrentChain>,
-  tenant: string,
+  tenant: TenantId,
 ): Promise<void> {
   const nonce = await ensureNonce(chain, id, target)
   if (!nonce) return

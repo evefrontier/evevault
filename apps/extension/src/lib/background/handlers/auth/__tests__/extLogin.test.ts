@@ -1,6 +1,7 @@
 import { storeJwt } from '@evevault/shared'
 import { exchangeCodeForToken } from '@evevault/shared/auth'
 import { useDeviceStore } from '@evevault/shared/stores'
+import type { OAuthTokenResponse } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { getAuthRequest } from '@/lib/background/services/oauthService'
@@ -126,6 +127,16 @@ vi.mock('../pendingAuth', () => ({
   setPendingAuthAfterUnlock: mocks.setPendingAuthAfterUnlock,
 }))
 
+const TOKEN_RESPONSE: OAuthTokenResponse = {
+  access_token: 'access-token',
+  id_token: 'id-token',
+  expires_in: 3600,
+  scope: 'openid',
+  token_type: 'Bearer',
+  refresh_token: 'refresh-token',
+  expires_at: 0,
+}
+
 const mockStoreJwt = vi.mocked(storeJwt)
 const mockExchangeCodeForToken = vi.mocked(exchangeCodeForToken)
 const mockUseDeviceStore = vi.mocked(useDeviceStore)
@@ -178,7 +189,7 @@ describe('handleExtLogin', () => {
       state: 'test-state',
     })
     mocks.extractAuthCode.mockReturnValue('auth-code')
-    mockExchangeCodeForToken.mockResolvedValue({ id_token: 'id-token' })
+    mockExchangeCodeForToken.mockResolvedValue(TOKEN_RESPONSE)
     mockStoreJwt.mockResolvedValue(undefined)
     installChromeIdentityMock(
       'https://extension.example/callback?code=auth-code&state=test-state',
@@ -276,9 +287,10 @@ describe('handleExtLogin', () => {
     )
 
     await vi.waitFor(() => {
-      expect(mockSendExtensionAuthSuccess).toHaveBeenCalledWith('message-id', {
-        id_token: 'id-token',
-      })
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalledWith(
+        'message-id',
+        TOKEN_RESPONSE,
+      )
     })
     expect(mockUseDeviceStore.setState).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -328,9 +340,10 @@ describe('handleExtLogin', () => {
     )
 
     await vi.waitFor(() => {
-      expect(mockSendExtensionAuthSuccess).toHaveBeenCalledWith('message-id', {
-        id_token: 'id-token',
-      })
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalledWith(
+        'message-id',
+        TOKEN_RESPONSE,
+      )
     })
     expect(mockGetAuthRequest).toHaveBeenCalledWith({
       tenantId: 'tenant-explicit',
@@ -342,10 +355,7 @@ describe('handleExtLogin', () => {
       'tenant-explicit',
       { codeVerifier: 'verifier', nonce: 'nonce-value' },
     )
-    expect(mockStoreJwt).toHaveBeenCalledWith(
-      { id_token: 'id-token' },
-      'sui:testnet',
-    )
+    expect(mockStoreJwt).toHaveBeenCalledWith(TOKEN_RESPONSE)
     expect(mocks.recordLoginSuccess).toHaveBeenCalledWith(
       'ext_popup',
       expect.any(Number),

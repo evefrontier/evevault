@@ -16,7 +16,7 @@ export function publicKeyBytes(keypair: ZKEd25519Keypair | null): number[] {
   return Array.from(keypair?.getPublicKey().toRawBytes() ?? [])
 }
 
-function saltBytesFrom(hashedSecretKey: HashedData): Uint8Array {
+function saltBytesFrom(hashedSecretKey: HashedData): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(hashedSecretKey.salt), (c) => c.charCodeAt(0))
 }
 

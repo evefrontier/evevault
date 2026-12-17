@@ -74,20 +74,27 @@ function sendImmediateSigningError(
   })
 }
 
+// Popup result fields read from untyped storage.
+type PopupSignResult = {
+  bytes?: string
+  signature?: string
+  digest?: string
+  effects?: string
+}
+
 // Sends the signed result to the document that requested it. Sign-and-execute
 // has a richer payload and validates required fields before sending.
 function sendApprovalSuccess(
-  result: Record<string, unknown>,
+  result: PopupSignResult,
   isSignAndExecute: boolean,
   target: TabDocument,
-  messageId: string,
+  messageId: string | undefined,
 ): void {
+  if (!messageId) return
+  const { bytes, signature, digest, effects } = result
   if (isSignAndExecute) {
     const hasRequired =
-      result.bytes != null &&
-      result.signature != null &&
-      result.digest != null &&
-      result.effects != null
+      bytes != null && signature != null && digest != null && effects != null
     if (!hasRequired) {
       sendToTab(target, {
         type: 'sign_and_execute_transaction_error',
@@ -97,20 +104,15 @@ function sendApprovalSuccess(
     } else {
       sendToTab(target, {
         type: 'sign_and_execute_transaction_success',
-        result: {
-          bytes: result.bytes,
-          signature: result.signature,
-          digest: result.digest,
-          effects: result.effects,
-        },
+        result: { bytes, signature, digest, effects },
         id: messageId,
       })
     }
   } else {
     sendToTab(target, {
       type: 'sign_success',
-      bytes: result.bytes,
-      signature: result.signature,
+      bytes,
+      signature,
       id: messageId,
     })
   }
@@ -124,8 +126,9 @@ function sendApprovalError(
   isSignAndExecute: boolean,
   target: TabDocument,
   action: string,
-  messageId: string,
+  messageId: string | undefined,
 ): void {
+  if (!messageId) return
   sendToTab(target, {
     type: isSignAndExecute
       ? 'sign_and_execute_transaction_error'
@@ -212,7 +215,12 @@ async function handleApprovePopup(
 
         recordSignOutcome(signAction, outcome)
         if (outcome === 'approved') {
-          sendApprovalSuccess(result, isSignAndExecute, replyTarget, message.id)
+          sendApprovalSuccess(
+            result as PopupSignResult,
+            isSignAndExecute,
+            replyTarget,
+            message.id,
+          )
         } else {
           sendApprovalError(
             result,
