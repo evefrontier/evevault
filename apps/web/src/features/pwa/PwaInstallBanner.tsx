@@ -16,10 +16,12 @@ function isStandalone(): boolean {
   )
 }
 
-function isIOSSafari(): boolean {
+// iPadOS reports a Mac user agent; touch support tells it apart from a Mac.
+function isIOS(): boolean {
   const ua = navigator.userAgent
   return (
-    /iPhone|iPad|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS/.test(ua)
+    /iPhone|iPad|iPod/.test(ua) ||
+    (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
   )
 }
 
@@ -32,7 +34,7 @@ export function PwaInstallBanner() {
     if (localStorage.getItem(DISMISSED_KEY)) return
     if (isStandalone()) return
 
-    if (isIOSSafari()) {
+    if (isIOS()) {
       setMode('ios')
       return
     }
@@ -82,7 +84,7 @@ export function PwaInstallBanner() {
           </p>
           {mode === 'ios' ? (
             <p className="m-0 text-sm font-light leading-[1.5] tracking-[-0.02em] text-[var(--neutral-80)]">
-              Tap the{' '}
+              Open the{' '}
               <svg
                 className="inline-block align-middle w-[14px] h-[14px] relative -top-px text-[var(--neutral-80)]"
                 viewBox="0 0 24 24"
@@ -92,7 +94,7 @@ export function PwaInstallBanner() {
               >
                 <path d="M12 2l-4 4h3v8h2V6h3L12 2zm-6 14v4h12v-4h-2v2H8v-2H6z" />
               </svg>{' '}
-              Share button, then{' '}
+              Share menu, then choose{' '}
               <strong className="font-medium text-[var(--neutral-90)]">
                 Add to Home Screen
               </strong>
