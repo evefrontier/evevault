@@ -73,7 +73,9 @@ describe('reconstructPublicKey', () => {
   })
 
   it('reconstructs Secp256r1 when flag is KEY_FLAG_SECP256R1', () => {
-    const kp = ZKSecp256r1Keypair.generate()
+    const kp = ZKSecp256r1Keypair.fromSeed(
+      crypto.getRandomValues(new Uint8Array(32)),
+    )
     const pub = kp.getPublicKey()
     const bytes = Array.from(pub.toRawBytes())
     const out = reconstructPublicKey(bytes, KEY_FLAG_SECP256R1)
@@ -82,7 +84,9 @@ describe('reconstructPublicKey', () => {
   })
 
   it('uses jsdom web default (Secp256r1) when flag is null', () => {
-    const kp = ZKSecp256r1Keypair.generate()
+    const kp = ZKSecp256r1Keypair.fromSeed(
+      crypto.getRandomValues(new Uint8Array(32)),
+    )
     const pub = kp.getPublicKey()
     const bytes = Array.from(pub.toRawBytes())
     const out = reconstructPublicKey(bytes, null)

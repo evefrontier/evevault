@@ -94,10 +94,14 @@ describe('isRoutePath', () => {
 })
 
 describe('resolveRoute', () => {
-  it.each([
+  it.each<[string, string | undefined, string]>([
     ['undefined', undefined, '/wallet'],
     ['empty string', '', '/wallet'],
-    ...FILE_ROUTE_PATHS.map((path) => [path, path, path] as const),
+    ...FILE_ROUTE_PATHS.map((path): [string, string, string] => [
+      path,
+      path,
+      path,
+    ]),
     ['unknown path', '/unknown', '/wallet'],
     ['absolute URL', 'https://example.com/wallet', '/wallet'],
   ])('resolves %s', (_label, target, expected) => {

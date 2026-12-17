@@ -74,7 +74,7 @@ describe('getAvailableNetworks', () => {
   it('appends localnet when dev mode is enabled in the extension', () => {
     const networks = getAvailableNetworks(true, true)
     expect(networks).toHaveLength(AVAILABLE_NETWORKS.length + 1)
-    expect(networks.at(-1)?.chain).toBe(SUI_LOCALNET_CHAIN)
+    expect(networks[networks.length - 1]?.chain).toBe(SUI_LOCALNET_CHAIN)
   })
 
   it('does not append localnet when dev mode is off', () => {

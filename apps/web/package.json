@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "bunx --bun vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest",

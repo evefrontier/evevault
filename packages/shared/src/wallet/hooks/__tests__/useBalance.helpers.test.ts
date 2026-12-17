@@ -1,10 +1,12 @@
 import { getEveCoinType } from '@evefrontier/wallet-core/eve-token'
 import { TenantId } from '@evefrontier/wallet-core/tenant'
 import { SUI_LOCALNET_CHAIN } from '@mysten/wallet-standard'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
 const mockGetBalance = vi.fn()
-const mockCreateSuiClient = vi.fn(() => ({ getBalance: mockGetBalance }))
+const mockCreateSuiClient = vi.fn((..._args: unknown[]) => ({
+  getBalance: mockGetBalance,
+}))
 
 vi.mock('#/sui', () => ({
   createSuiClient: (...args: unknown[]) => mockCreateSuiClient(...args),
@@ -30,6 +32,11 @@ const ADDRESS = '0xabc'
 const EVE_COIN_TYPE = getEveCoinType(TenantId.STILLNESS)
 const UNKNOWN_COIN_TYPE = '0x123::foo::FOO'
 
+type GraphqlQueryArgs = {
+  query: string
+  variables: Record<string, unknown>
+}
+
 type QueryResponses = {
   checkpoint?: unknown
   balance?: unknown
@@ -37,7 +44,7 @@ type QueryResponses = {
 
 /** Routes the two GraphQL queries (checkpoint, then balance) to per-query mock responses. */
 const createGraphqlClient = ({ checkpoint, balance }: QueryResponses) => {
-  const query = vi.fn(({ query: q }: { query: string }) => {
+  const query = vi.fn(({ query: q }: GraphqlQueryArgs) => {
     if (q === LATEST_CHECKPOINT_QUERY) {
       if (checkpoint instanceof Error) return Promise.reject(checkpoint)
       return Promise.resolve(checkpoint ?? { data: null })
@@ -50,6 +57,10 @@ const createGraphqlClient = ({ checkpoint, balance }: QueryResponses) => {
   })
   return { query } as never
 }
+
+const queryCalls = (client: never) =>
+  (client as { query: Mock<(args: GraphqlQueryArgs) => unknown> }).query.mock
+    .calls
 
 const balanceData = (totalBalance: string, coinMetadata: unknown = null) => ({
   data: {
@@ -302,8 +313,8 @@ describe('fetchBalanceForChain — checkpoint resolution', () => {
       graphqlClient: client,
     })
 
-    const balanceCall = client.query.mock.calls.find(
-      ([arg]: [{ query: string }]) => arg.query === BALANCE_AND_METADATA_QUERY,
+    const balanceCall = queryCalls(client).find(
+      ([arg]) => arg.query === BALANCE_AND_METADATA_QUERY,
     )
     expect(balanceCall?.[0].variables.atCheckpoint).toBe(7)
   })
@@ -323,8 +334,8 @@ describe('fetchBalanceForChain — checkpoint resolution', () => {
       graphqlClient: client,
     })
 
-    const balanceCall = client.query.mock.calls.find(
-      ([arg]: [{ query: string }]) => arg.query === BALANCE_AND_METADATA_QUERY,
+    const balanceCall = queryCalls(client).find(
+      ([arg]) => arg.query === BALANCE_AND_METADATA_QUERY,
     )
     expect(balanceCall?.[0].variables.atCheckpoint).toBeUndefined()
   })
@@ -342,8 +353,8 @@ describe('fetchBalanceForChain — checkpoint resolution', () => {
       graphqlClient: client,
     })
 
-    const balanceCall = client.query.mock.calls.find(
-      ([arg]: [{ query: string }]) => arg.query === BALANCE_AND_METADATA_QUERY,
+    const balanceCall = queryCalls(client).find(
+      ([arg]) => arg.query === BALANCE_AND_METADATA_QUERY,
     )
     expect(balanceCall?.[0].variables.atCheckpoint).toBeUndefined()
   })
