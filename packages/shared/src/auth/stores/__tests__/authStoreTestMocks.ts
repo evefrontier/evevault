@@ -224,6 +224,8 @@ export function makeVerifyJwtMock(h: AuthStoreMockHandles) {
   return {
     verifyIdTokenForTenant: (...args: unknown[]) =>
       h.mockVerifyIdTokenForTenant(...args),
+    isIdTokenRejection: (error: unknown) =>
+      error instanceof Error && error.name === 'JWSSignatureVerificationFailed',
   }
 }
 

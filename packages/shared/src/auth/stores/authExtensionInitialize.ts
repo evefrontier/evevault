@@ -1,6 +1,8 @@
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { User } from 'oidc-client-ts'
 import { getJwt } from '#/auth/storageService'
+import { isIdTokenRejection, verifyIdTokenForTenant } from '#/auth/verifyJwt'
+import { getCurrentTenantId } from '#/stores/tenantStore'
 import { createLogger } from '#/utils'
 import {
   buildUserFromJwt,
@@ -67,6 +69,26 @@ async function refreshExtensionUserIfExpired(
 
   try {
     const refreshedUser = await userManager.signinSilent()
+    if (refreshedUser?.id_token) {
+      try {
+        await verifyIdTokenForTenant(
+          refreshedUser.id_token,
+          getCurrentTenantId(),
+        )
+      } catch (error) {
+        // signinSilent already stored the renewed user. A rejected token is
+        // removed. When the keys or discovery document could not be fetched,
+        // the expired user is stored again with the renewed refresh token, so
+        // the next start renews and verifies again.
+        if (isIdTokenRejection(error)) {
+          await userManager.removeUser()
+        } else {
+          user.refresh_token = refreshedUser.refresh_token ?? user.refresh_token
+          await userManager.storeUser(user)
+        }
+        throw error
+      }
+    }
     return validRefreshedExtensionUser(refreshedUser, network)
   } catch (error) {
     log.error('[Extension init] OIDC silent renew failed', {

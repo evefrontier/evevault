@@ -86,7 +86,7 @@ describe('fetchZkProof', () => {
     })
   })
 
-  it('throws with the status and body on a non-ok response', async () => {
+  it('throws with the status but not the body on a non-ok response', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -105,7 +105,7 @@ describe('fetchZkProof', () => {
         idToken: ID_TOKEN,
         network: 'testnet',
       }),
-    ).rejects.toThrow(/failed \(400\).*bad request/)
+    ).rejects.toThrow(/^zk proof request failed \(400\)$/)
   })
 
   it('throws when a 200 response is missing required proof fields', async () => {

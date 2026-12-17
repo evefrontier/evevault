@@ -7,10 +7,14 @@ function handlePortConnection(port: Browser.runtime.Port) {
   log.info('Port connected', { name: port.name })
 
   // Listen for logout requests
-  browser.runtime.onMessage.addListener((message, _sender, _sendResponse) => {
+  const onMessage = (message: { action?: string }) => {
     if (message.action === 'logout') {
       port.postMessage({ action: 'logout' })
     }
+  }
+  browser.runtime.onMessage.addListener(onMessage)
+  port.onDisconnect.addListener(() => {
+    browser.runtime.onMessage.removeListener(onMessage)
   })
 }
 

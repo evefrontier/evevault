@@ -46,15 +46,11 @@ export const fetchZkProof = async (
   )
 
   if (!response.ok) {
-    const responseBody = await response.text()
     log.error('Failed to fetch ZK proof', {
       status: response.status,
       statusText: response.statusText,
-      body: responseBody,
     })
-    throw new Error(
-      `zk proof request failed (${response.status}): ${responseBody}`,
-    )
+    throw new Error(`zk proof request failed (${response.status})`)
   }
 
   const responseText = await response.text()
@@ -62,7 +58,7 @@ export const fetchZkProof = async (
   try {
     responseJson = JSON.parse(responseText) as ZkProofData
   } catch {
-    throw new Error(`zk proof response was not valid JSON: ${responseText}`)
+    throw new Error('zk proof response was not valid JSON')
   }
 
   if (
@@ -71,9 +67,7 @@ export const fetchZkProof = async (
     !responseJson?.headerBase64 ||
     !responseJson?.addressSeed
   ) {
-    throw new Error(
-      `zk proof response missing required fields: ${JSON.stringify(responseJson)}`,
-    )
+    throw new Error('zk proof response missing required fields')
   }
 
   return responseJson

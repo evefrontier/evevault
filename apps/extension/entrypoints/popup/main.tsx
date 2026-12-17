@@ -2,7 +2,11 @@ import { WalletActions } from '@evevault/shared'
 import { Layout, ToastProvider } from '@evevault/shared/components'
 import { queryClient } from '@evevault/shared/queryClient'
 import { applyTheme } from '@evevault/shared/theme'
-import { createLogger, renderBootError } from '@evevault/shared/utils'
+import {
+  clearPendingSecretFromClipboard,
+  createLogger,
+  renderBootError,
+} from '@evevault/shared/utils'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
   createHashHistory,
@@ -24,6 +28,8 @@ const log = createLogger()
 applyTheme('dark')
 
 initPopupTelemetry()
+
+clearPendingSecretFromClipboard()
 
 // Create hash history for extension (required for chrome-extension:// URLs)
 const hashHistory = createHashHistory()

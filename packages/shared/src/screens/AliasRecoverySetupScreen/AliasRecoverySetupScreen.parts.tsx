@@ -167,7 +167,7 @@ export const RevealStep: React.FC<{
   onBack,
   onCancel,
 }) => {
-  const { copy } = useCopyToClipboard('Copied to clipboard')
+  const { copy, copySecret } = useCopyToClipboard('Copied to clipboard')
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -175,14 +175,14 @@ export const RevealStep: React.FC<{
         label="Recovery phrase"
         value={aliasKey.mnemonic}
         revealable
-        onCopy={() => copy(aliasKey.mnemonic)}
+        onCopy={() => copySecret(aliasKey.mnemonic)}
         formatHint="A standard 24-word BIP-39 mnemonic. Any wallet that supports BIP-39 can restore the same key from these words."
       />
       <SecretField
         label="Private key"
         value={aliasKey.privateKey}
         revealable
-        onCopy={() => copy(aliasKey.privateKey)}
+        onCopy={() => copySecret(aliasKey.privateKey)}
         formatHint="A Sui Ed25519 private key, Bech32-encoded with the 'suiprivkey1' prefix. Derived from the recovery phrase above — either one alone can restore this key."
       />
       <SecretField

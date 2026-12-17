@@ -37,6 +37,8 @@ type EstimateGasFeeTaskParams = EstimateGasMistParams & {
   runId: number
   estimateRunIdRef: { current: number }
   setEstimatedGasFee: (value: string | null) => void
+  setGasReserveMist: (value: string | null) => void
+  setEstimateFailed: (value: boolean) => void
   setEstimatedGasFeeLoading: (value: boolean) => void
 }
 
@@ -54,12 +56,16 @@ export const useEstimatedGasFee = ({
   coinType,
 }: GasEstimateParams) => {
   const [estimatedGasFee, setEstimatedGasFee] = useState<string | null>(null)
+  const [gasReserveMist, setGasReserveMist] = useState<string | null>(null)
+  const [estimateFailed, setEstimateFailed] = useState(false)
   const [estimatedGasFeeLoading, setEstimatedGasFeeLoading] = useState(false)
   const estimateRunIdRef = useRef(0)
 
   useEffect(() => {
     if (!formValidForEstimate || !suiClient) {
       setEstimatedGasFee(null)
+      setGasReserveMist(null)
+      setEstimateFailed(false)
       setEstimatedGasFeeLoading(false)
       return
     }
@@ -70,6 +76,8 @@ export const useEstimatedGasFee = ({
         runId,
         estimateRunIdRef,
         setEstimatedGasFee,
+        setGasReserveMist,
+        setEstimateFailed,
         setEstimatedGasFeeLoading,
         getSenderAddress,
         amount,
@@ -91,7 +99,29 @@ export const useEstimatedGasFee = ({
     coinType,
   ])
 
-  return { estimatedGasFee, estimatedGasFeeLoading }
+  return {
+    estimatedGasFee,
+    estimatedGasFeeLoading,
+    gasReserveMist,
+    estimateFailed,
+  }
+}
+
+/**
+ * Computation plus storage cost in MIST, without the rebate: what the gas coin
+ * has to cover before the rebate is paid back.
+ */
+export function parseGasReserveFromSimulation(result: unknown): string | null {
+  try {
+    const gasUsed = getSimulationGasUsed(result)
+    if (!gasUsed) return null
+    const reserve =
+      BigInt(gasUsed.computationCost ?? '0') +
+      BigInt(gasUsed.storageCost ?? '0')
+    return reserve > 0n ? reserve.toString() : null
+  } catch {
+    return null
+  }
 }
 
 /** Works on both `Transaction` and `FailedTransaction` response shapes since a failed simulation still reports gas consumed. */
@@ -109,6 +139,8 @@ const estimateGasFee = async ({
   runId,
   estimateRunIdRef,
   setEstimatedGasFee,
+  setGasReserveMist,
+  setEstimateFailed,
   setEstimatedGasFeeLoading,
   getSenderAddress,
   amount,
@@ -119,9 +151,12 @@ const estimateGasFee = async ({
 }: EstimateGasFeeTaskParams) => {
   setEstimatedGasFeeLoading(true)
   setEstimatedGasFee(null)
+  setGasReserveMist(null)
+  setEstimateFailed(false)
+  const isCurrent = () => runId === estimateRunIdRef.current
 
   try {
-    const mist = await estimateGasMist({
+    const estimate = await estimateGasMist({
       suiClient,
       getSenderAddress,
       amount,
@@ -129,10 +164,20 @@ const estimateGasFee = async ({
       recipientAddress,
       coinType,
     })
-    updateEstimateState(runId, estimateRunIdRef, setEstimatedGasFee, mist)
+    updateEstimateState(
+      runId,
+      estimateRunIdRef,
+      setEstimatedGasFee,
+      estimate?.fee ?? null,
+    )
+    if (isCurrent()) {
+      setGasReserveMist(estimate?.reserve ?? null)
+      setEstimateFailed(estimate !== null && !estimate.reserve)
+    }
   } catch (err) {
     log.warn('Gas estimation failed', { err })
     updateEstimateState(runId, estimateRunIdRef, setEstimatedGasFee, null)
+    if (isCurrent()) setEstimateFailed(true)
   } finally {
     if (runId === estimateRunIdRef.current) {
       setEstimatedGasFeeLoading(false)
@@ -147,7 +192,10 @@ const estimateGasMist = async ({
   decimals,
   recipientAddress,
   coinType,
-}: EstimateGasMistParams): Promise<string | null> => {
+}: EstimateGasMistParams): Promise<{
+  fee: string | null
+  reserve: string | null
+} | null> => {
   const senderAddress = await getSenderAddress()
   if (!senderAddress) {
     return null
@@ -164,7 +212,10 @@ const estimateGasMist = async ({
     transaction: txBytes,
     include: { effects: true },
   })
-  return parseGasUsedFromSimulation(sim)
+  return {
+    fee: parseGasUsedFromSimulation(sim),
+    reserve: parseGasReserveFromSimulation(sim),
+  }
 }
 
 /** Guards against out-of-order async responses — only the most recent estimate updates the displayed fee. */

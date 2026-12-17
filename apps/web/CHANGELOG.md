@@ -1,5 +1,13 @@
 # @evevault/web
 
+## 0.2.1
+
+### Patch Changes
+
+- Hardening and fixes: the clipboard is cleared 60 seconds after a recovery phrase or private key is copied, the extension pauses unlocking after repeated wrong PINs, the id token from a silent renew is verified, and the keeper no longer installs or returns a key after the vault locks. Token sends read every coin page they need and leave SUI for gas, large amounts keep their digits when displayed, and zk proof errors no longer include the response body.
+- Updated dependencies
+  - @evevault/shared@0.2.1
+
 ## 0.2.0
 
 ### Minor Changes

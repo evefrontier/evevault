@@ -116,6 +116,7 @@ const switchAuthenticatedZkLoginChain = async (
     log.error('Failed to complete network switch', error)
     set({ loading: false })
     set({ chain: previousChain })
+    notifyExtensionChainChanged(previousChain)
     return { success: false, requiresReauth: false }
   }
 }

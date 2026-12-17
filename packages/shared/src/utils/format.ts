@@ -67,7 +67,14 @@ export function formatDisplayAmount(value: string, maxDecimals = 5): string {
   return new Intl.NumberFormat(undefined, {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxDecimals,
-  }).format(num)
+    // A decimal string is formatted as given; a number would lose digits past
+    // about 15 significant figures.
+  }).format(
+    Number.isNaN(Number(value))
+      ? num
+      : // format() accepts a decimal string; the ES2020 typings predate it.
+        (value.trim() as unknown as number),
+  )
 }
 
 /**

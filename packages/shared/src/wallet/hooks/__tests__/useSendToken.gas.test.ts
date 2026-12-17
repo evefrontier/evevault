@@ -24,6 +24,7 @@ vi.mock('#/wallet/hooks/useSendToken.transaction', () => ({
 }))
 
 import {
+  parseGasReserveFromSimulation,
   parseGasUsedFromSimulation,
   useEstimatedGasFee,
 } from '#/wallet/hooks/useSendToken.gas'
@@ -90,6 +91,41 @@ describe('parseGasUsedFromSimulation', () => {
   })
 })
 
+describe('parseGasReserveFromSimulation', () => {
+  it('adds computation and storage without subtracting the rebate', () => {
+    expect(
+      parseGasReserveFromSimulation(
+        txResult({
+          computationCost: '1000',
+          storageCost: '500',
+          storageRebate: '200',
+        }),
+      ),
+    ).toBe('1500')
+  })
+
+  it('returns null when there is no gasUsed', () => {
+    expect(parseGasReserveFromSimulation(txResult(undefined))).toBeNull()
+    expect(parseGasReserveFromSimulation(null)).toBeNull()
+  })
+
+  it('defaults a missing component to zero and treats zero as no reserve', () => {
+    expect(
+      parseGasReserveFromSimulation(txResult({ storageCost: '300' })),
+    ).toBe('300')
+    expect(
+      parseGasReserveFromSimulation(txResult({ computationCost: '700' })),
+    ).toBe('700')
+    expect(parseGasReserveFromSimulation(txResult({}))).toBeNull()
+  })
+
+  it('returns null for malformed gas values', () => {
+    expect(
+      parseGasReserveFromSimulation(txResult({ computationCost: 'abc' })),
+    ).toBeNull()
+  })
+})
+
 describe('useEstimatedGasFee', () => {
   const baseParams = {
     suiClient: {
@@ -143,6 +179,8 @@ describe('useEstimatedGasFee', () => {
       { timeout: 2000 },
     )
     expect(result.current.estimatedGasFeeLoading).toBe(false)
+    expect(result.current.gasReserveMist).toBe('2000')
+    expect(result.current.estimateFailed).toBe(false)
     expect(simulateTransaction).toHaveBeenCalledOnce()
   })
 
@@ -164,7 +202,64 @@ describe('useEstimatedGasFee', () => {
       expect(result.current.estimatedGasFeeLoading).toBe(false),
     )
     expect(result.current.estimatedGasFee).toBeNull()
+    expect(result.current.estimateFailed).toBe(false)
     expect(mockBuildBytes).not.toHaveBeenCalled()
+  })
+
+  it('ignores an estimate that finishes after the form changed', async () => {
+    const getSenderAddress = vi.fn().mockResolvedValue('0xsender')
+    let finishFirst: (value: unknown) => void = () => {}
+    const simulateTransaction = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = resolve
+          }),
+      )
+      .mockResolvedValue(txResult({ computationCost: '5000' }))
+
+    const { result, rerender } = renderHook(
+      ({ amount }) =>
+        useEstimatedGasFee({
+          ...baseParams,
+          amount,
+          getSenderAddress,
+          suiClient: { simulateTransaction } as never,
+          formValidForEstimate: true,
+        }),
+      { initialProps: { amount: '1' } },
+    )
+    await waitFor(() => expect(simulateTransaction).toHaveBeenCalledOnce(), {
+      timeout: 2000,
+    })
+
+    rerender({ amount: '2' })
+    finishFirst(txResult({ computationCost: '2000' }))
+
+    await waitFor(() => expect(result.current.gasReserveMist).toBe('5000'), {
+      timeout: 2000,
+    })
+    expect(result.current.estimatedGasFee).toBe('sui-5000')
+  })
+
+  it('marks the estimate as failed when the simulation reports no gas', async () => {
+    const getSenderAddress = vi.fn().mockResolvedValue('0xsender')
+    const simulateTransaction = vi.fn().mockResolvedValue(txResult(undefined))
+
+    const { result } = renderHook(() =>
+      useEstimatedGasFee({
+        ...baseParams,
+        getSenderAddress,
+        suiClient: { simulateTransaction } as never,
+        formValidForEstimate: true,
+      }),
+    )
+
+    await waitFor(() => expect(result.current.estimateFailed).toBe(true), {
+      timeout: 2000,
+    })
+    expect(result.current.gasReserveMist).toBeNull()
   })
 
   it('falls back to a null fee when estimation throws', async () => {
@@ -187,5 +282,6 @@ describe('useEstimatedGasFee', () => {
       expect(result.current.estimatedGasFeeLoading).toBe(false),
     )
     expect(result.current.estimatedGasFee).toBeNull()
+    expect(result.current.estimateFailed).toBe(true)
   })
 })

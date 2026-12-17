@@ -8,6 +8,7 @@ import {
   getDefaultTokensForChain,
   isPinnedToken,
 } from '#/types/networks'
+import { isSameCoinType } from '#/utils/coinTypes'
 import { isWeb } from '#/utils/environment'
 import { TOKENLIST_STORAGE_KEY } from '#/utils/storageKeys'
 
@@ -28,7 +29,7 @@ export const useTokenListStore = create<TokenListState>()(
         }
 
         const current = get().tokens[chain] ?? getDefaultTokensForChain(chain)
-        if (current.includes(normalized)) {
+        if (current.some((token) => isSameCoinType(token, normalized))) {
           return
         }
 

@@ -1,6 +1,11 @@
 import { createLogger, KeeperMessageTypes } from '@evevault/shared'
 import type { Browser } from 'wxt/browser'
 import { keeperHost } from '@/lib/background/keeper/keeperHost'
+import {
+  clearUnlockFailures,
+  recordUnlockFailure,
+  unlockPausedForMs,
+} from '@/lib/background/services/unlockThrottle'
 import type { VaultMessage } from '@/lib/background/types'
 import { checkPendingAuthAfterUnlock } from './authHandlers'
 import { readEncryptedLocalnetKey } from './localnetDeviceStorage'
@@ -41,6 +46,15 @@ async function forwardToKeeper(
   return true
 }
 
+function formatPause(ms: number): string {
+  const seconds = Math.ceil(ms / 1000)
+  if (seconds < 60) return `${seconds} second${seconds === 1 ? '' : 's'}`
+  const minutes = Math.ceil(seconds / 60)
+  return `${minutes} minute${minutes === 1 ? '' : 's'}`
+}
+
+let unlockQueue: Promise<void> = Promise.resolve()
+
 /**
  * Handles UNLOCK_VAULT message - decrypts and loads the ephemeral key into keeper
  */
@@ -61,7 +75,25 @@ export async function handleUnlockVault(
     return true
   }
 
+  // One unlock at a time, so each attempt sees the failures recorded by the
+  // ones before it.
+  const previousUnlock = unlockQueue
+  let finished!: () => void
+  unlockQueue = new Promise<void>((resolve) => {
+    finished = resolve
+  })
+  await previousUnlock
+
   try {
+    const pausedMs = await unlockPausedForMs()
+    if (pausedMs > 0) {
+      sendResponse({
+        ok: false,
+        error: `Too many incorrect PIN attempts. Try again in ${formatPause(pausedMs)}.`,
+      })
+      return true
+    }
+
     // Read the encrypted localnet key (if any) so keeper can restore it during unlock.
     const encryptedLocalnetKey = await readEncryptedLocalnetKey()
 
@@ -75,10 +107,15 @@ export async function handleUnlockVault(
     log.debug('[VaultHandler] Keeper response:', keeperResponse)
 
     if (keeperResponse?.ok) {
+      await clearUnlockFailures()
       sendResponse({ ok: true })
       checkPendingAuthAfterUnlock()
     } else {
       const errorMessage = keeperResponse?.error || 'Failed to unlock vault'
+      // The keeper reports a wrong PIN as a failed decryption.
+      if (errorMessage.includes('Decryption failed')) {
+        await recordUnlockFailure()
+      }
       log.error('[VaultHandler] Unlock failed:', errorMessage)
       sendResponse({
         ok: false,
@@ -93,6 +130,8 @@ export async function handleUnlockVault(
       ok: false,
       error: error instanceof Error ? error.message : 'Unknown error',
     })
+  } finally {
+    finished()
   }
 }
 

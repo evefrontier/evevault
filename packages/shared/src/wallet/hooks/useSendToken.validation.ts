@@ -1,3 +1,4 @@
+import { SUI_DECIMALS } from '@mysten/sui/utils'
 import { toSmallestUnit } from '#/utils'
 
 type ValidationErrorParams = {
@@ -6,6 +7,7 @@ type ValidationErrorParams = {
   isWalletUnlocked: boolean
   hasBalance: boolean
   hasGas: boolean
+  leavesSuiForFees: boolean
   recipientAddress: string
   isValidRecipient: boolean
   amount: string
@@ -31,6 +33,29 @@ export const isPositiveAmountWithinBalance = (
   }
 }
 
+/**
+ * Whether a SUI transfer leaves enough SUI to pay its own fee. `gasReserveMist`
+ * is the simulated computation plus storage cost. While no estimate has come
+ * back yet the amount only has to be less than the balance; a failed estimate
+ * fails the check.
+ */
+export const leavesSuiForFees = (
+  amount: string,
+  rawBalance: string,
+  gasReserveMist: string | null,
+  estimateFailed: boolean,
+): boolean => {
+  try {
+    const amountMist = toSmallestUnit(amount, SUI_DECIMALS)
+    if (!gasReserveMist) {
+      return !estimateFailed && amountMist < BigInt(rawBalance)
+    }
+    return amountMist + BigInt(gasReserveMist) <= BigInt(rawBalance)
+  } catch {
+    return true
+  }
+}
+
 /** Returns all active errors, not just the first, so the UI can surface every blocking issue at once. */
 export const buildValidationErrors = (
   params: ValidationErrorParams,
@@ -41,6 +66,7 @@ export const buildValidationErrors = (
     errorWhen(!params.isWalletUnlocked, 'Wallet not ready'),
     errorWhen(!params.hasBalance, 'Insufficient balance'),
     errorWhen(!params.hasGas, 'No SUI for gas (required for transaction fees)'),
+    errorWhen(!params.leavesSuiForFees, 'Leave some SUI for transaction fees'),
     errorWhen(
       Boolean(params.recipientAddress && !params.isValidRecipient),
       'Invalid Sui address',
@@ -58,6 +84,7 @@ export const canSendToken = ({
   isWalletUnlocked,
   hasBalance,
   hasGas,
+  leavesSuiForFees,
   isValidRecipient,
   isValidAmount,
 }: Omit<ValidationErrorParams, 'recipientAddress' | 'amount'>): boolean => {
@@ -67,6 +94,7 @@ export const canSendToken = ({
     isWalletUnlocked,
     hasBalance,
     hasGas,
+    leavesSuiForFees,
     isValidRecipient,
     isValidAmount,
   ].every(Boolean)

@@ -15,6 +15,7 @@ import {
   executeTokenTransfer,
   isFormValidForEstimate,
   isPositiveAmountWithinBalance,
+  leavesSuiForFees,
   refetchTransferQueries,
   useDelayedTransferRefetch,
   useEstimatedGasFee,
@@ -143,6 +144,37 @@ export function useSendToken({
   const hasZeroSui = !suiBalanceLoading && BigInt(rawSuiBalance) === 0n
   const hasGas = isSuiCoinType(coinType) || !hasZeroSui
 
+  const formValidForEstimate = isFormValidForEstimate({
+    isValidRecipient,
+    isValidAmount,
+    hasBalance,
+    balanceLoading,
+    effectiveSenderAddress,
+    chain,
+  })
+
+  const {
+    estimatedGasFee,
+    estimatedGasFeeLoading,
+    gasReserveMist,
+    estimateFailed,
+  } = useEstimatedGasFee({
+    formValidForEstimate,
+    suiClient,
+    getSenderAddress,
+    amount,
+    decimals,
+    recipientAddress,
+    coinType,
+  })
+
+  // SUI pays its own fee, so a SUI send has to leave the fee behind.
+  const suiSendLeavesFees =
+    !isSuiCoinType(coinType) ||
+    balanceLoading ||
+    !isValidAmount ||
+    leavesSuiForFees(amount, rawBalance, gasReserveMist, estimateFailed)
+
   // Collect validation errors
   const validationErrors = useMemo(() => {
     return buildValidationErrors({
@@ -151,6 +183,7 @@ export function useSendToken({
       isWalletUnlocked,
       hasBalance,
       hasGas,
+      leavesSuiForFees: suiSendLeavesFees,
       recipientAddress,
       isValidRecipient,
       amount,
@@ -162,6 +195,7 @@ export function useSendToken({
     isWalletUnlocked,
     hasBalance,
     hasGas,
+    suiSendLeavesFees,
     isValidRecipient,
     isValidAmount,
     recipientAddress,
@@ -174,6 +208,7 @@ export function useSendToken({
     isWalletUnlocked,
     hasBalance,
     hasGas,
+    leavesSuiForFees: suiSendLeavesFees,
     isValidRecipient,
     isValidAmount,
   })
@@ -183,25 +218,6 @@ export function useSendToken({
       ? 'You have no SUI balance. SUI is required to pay for transaction fees.'
       : null
   const showFaucetTestSui = !suiBalanceLoading && hasZeroSui
-
-  const formValidForEstimate = isFormValidForEstimate({
-    isValidRecipient,
-    isValidAmount,
-    hasBalance,
-    balanceLoading,
-    effectiveSenderAddress,
-    chain,
-  })
-
-  const { estimatedGasFee, estimatedGasFeeLoading } = useEstimatedGasFee({
-    formValidForEstimate,
-    suiClient,
-    getSenderAddress,
-    amount,
-    decimals,
-    recipientAddress,
-    coinType,
-  })
 
   const send = useCallback(async () => {
     if (!canSend) {

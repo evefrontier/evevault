@@ -6,6 +6,9 @@ import { signAndExecuteTransaction } from '#/wallet/signAndExecute'
 
 type CoinWithBalance = { balance: string; objectId: string }
 
+/** Most coin objects merged into one transfer. */
+const MAX_COINS_PER_TRANSFER = 250
+
 type ExecuteTransferParams = {
   amount: string
   chain: SuiChain
@@ -105,20 +108,61 @@ const addTokenTransfer = async (
     suiClient: SuiGrpcClient
   },
 ) => {
-  const { objects: coinObjects } = await suiClient.listCoins({
-    owner: senderAddress,
-    coinType,
-  })
+  // Reads further pages only until the coins found cover the amount.
+  const coinObjects: CoinWithBalance[] = []
+  let total = 0n
+  let cursor: string | null | undefined
+  do {
+    const page = await suiClient.listCoins({
+      owner: senderAddress,
+      coinType,
+      cursor,
+    })
+    for (const coin of page.objects as CoinWithBalance[]) {
+      coinObjects.push(coin)
+      total += BigInt(coin.balance)
+    }
+    cursor = page.hasNextPage ? page.cursor : null
+  } while (cursor && total < amountInSmallestUnit)
+
   const suitableCoin = coinObjects.find(
     (coin: CoinWithBalance) => BigInt(coin.balance) >= amountInSmallestUnit,
   )
+  const coinsToMerge = suitableCoin
+    ? coinObjects
+    : fewestCoinsCovering(coinObjects, amountInSmallestUnit)
   const primaryCoin =
-    suitableCoin ?? getPrimaryCoinForTransfer(coinObjects, amountInSmallestUnit)
+    suitableCoin ??
+    getPrimaryCoinForTransfer(coinsToMerge, amountInSmallestUnit)
 
-  mergeCoinsIfNeeded(tx, primaryCoin, suitableCoin, coinObjects)
+  mergeCoinsIfNeeded(tx, primaryCoin, suitableCoin, coinsToMerge)
   const coinObjectId = suitableCoin?.objectId ?? primaryCoin.objectId
   const [coin] = tx.splitCoins(tx.object(coinObjectId), [amountInSmallestUnit])
   tx.transferObjects([coin], recipientAddress)
+}
+
+/** Largest coins first, stopping once they cover the amount. */
+const fewestCoinsCovering = (
+  coinObjects: CoinWithBalance[],
+  amountInSmallestUnit: bigint,
+): CoinWithBalance[] => {
+  const largestFirst = [...coinObjects].sort((a, b) => {
+    const difference = BigInt(b.balance) - BigInt(a.balance)
+    return difference > 0n ? 1 : difference < 0n ? -1 : 0
+  })
+  const picked: CoinWithBalance[] = []
+  let total = 0n
+  for (const coin of largestFirst) {
+    if (total >= amountInSmallestUnit) break
+    picked.push(coin)
+    total += BigInt(coin.balance)
+  }
+  if (picked.length > MAX_COINS_PER_TRANSFER) {
+    throw new Error(
+      'This amount is spread over too many coin objects to send at once. Send a smaller amount first.',
+    )
+  }
+  return picked
 }
 
 const getPrimaryCoinForTransfer = (

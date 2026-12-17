@@ -10,6 +10,7 @@ import { SUI_TESTNET_CHAIN } from '@mysten/wallet-standard'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { createSuiGraphQLClient } from '#/sui/graphqlClient'
+import { isLocalnetChain } from '#/types/networks'
 import { createLogger, isNonNullable } from '#/utils'
 import { TRANSACTIONS_QUERY } from '#/wallet/queries/transactions'
 import type {
@@ -44,7 +45,10 @@ export function useTransactionHistory({
   const currentChain = chain || SUI_TESTNET_CHAIN
 
   const graphqlClient = useMemo(
-    () => createSuiGraphQLClient(currentChain),
+    () =>
+      isLocalnetChain(currentChain)
+        ? null
+        : createSuiGraphQLClient(currentChain),
     [currentChain],
   )
 

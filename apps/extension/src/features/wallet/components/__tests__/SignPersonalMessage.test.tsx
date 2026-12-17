@@ -22,6 +22,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     hasPending,
     loadingMessage,
     error,
+    accountAddress,
     requireAcknowledgement,
     acknowledgementLabel,
     onApprove,
@@ -31,6 +32,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     hasPending: boolean
     loadingMessage: string
     error: string | null
+    accountAddress?: string
     requireAcknowledgement?: boolean
     acknowledgementLabel?: string
     onApprove?: () => void
@@ -39,6 +41,7 @@ vi.mock('@/features/wallet/components/SignRequestView', () => ({
     <div>
       {!hasPending ? <span>{loadingMessage}</span> : children}
       {error && <span data-testid="error">{error}</span>}
+      <span data-testid="account">{accountAddress}</span>
       {requireAcknowledgement && (
         <span data-testid="ack-required">{acknowledgementLabel}</span>
       )}
@@ -131,6 +134,26 @@ describe('SignPersonalMessage', () => {
     })
     await renderSignPersonalMessage()
     expect(screen.getByText('Hello world')).toBeInTheDocument()
+  })
+
+  it("shows the vault's own address, not the one the page sent", async () => {
+    const vaultAddress = `0x${'1'.repeat(64)}`
+    mockUseWalletSigningContext.mockReturnValue({
+      chain: 'sui:testnet',
+      isLocalnet: false,
+      sign: vi.fn(),
+      senderAddress: vaultAddress,
+    })
+    stubPending({
+      windowId: 1,
+      requestId: 'r1',
+      message: new TextEncoder().encode('Hello world'),
+      account: { address: `0x${'2'.repeat(64)}` },
+    })
+
+    await renderSignPersonalMessage()
+
+    expect(screen.getByTestId('account')).toHaveTextContent(vaultAddress)
   })
 
   it('decodes a number-array message (post-browser-storage serialization)', async () => {

@@ -1,7 +1,7 @@
 {
   "name": "eve-frontier-vault",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -78,6 +78,7 @@
     "minimatch": "^11.0.1",
     "picomatch": "^4.0.7",
     "multimatch": "^8.0.0",
-    "css-what": "^8.1.0"
+    "css-what": "^8.1.0",
+    "@ledgerhq/devices": "^8.19.1"
   }
 }
