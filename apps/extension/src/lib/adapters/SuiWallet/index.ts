@@ -57,14 +57,32 @@ import {
 
 const log = createLogger()
 
-// Builds the bridge message with only the fields the action uses. Throws on
-// unknown actions.
+// Throws invalid_request naming the field when `value` is not a string. The
+// content script drops such requests without replying.
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new DappError(
+      DappErrorCode.INVALID_REQUEST,
+      `${field} must be a string`,
+    )
+  }
+  return value
+}
+
+// Builds the bridge message with only the fields the action uses. Throws
+// invalid_request on an unknown action or a missing or mistyped field.
 function toSponsoredMessage(input: SponsoredTransactionInput) {
   switch (input.txAction) {
     case SponsoredTransactionActions.UPDATE_METADATA:
+      if (typeof input.metadata !== 'object' || input.metadata === null) {
+        throw new DappError(
+          DappErrorCode.INVALID_REQUEST,
+          'metadata must be an object',
+        )
+      }
       return {
         action: input.txAction,
-        entityId: input.entityId,
+        entityId: requireString(input.entityId, 'entityId'),
         metadata: {
           name: input.metadata.name,
           description: input.metadata.description,
@@ -72,20 +90,32 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
         },
       }
     case SponsoredTransactionActions.SET_POWER_GRID:
-      return { action: input.txAction, entityId: input.entityId, on: input.on }
+      if (input.on !== undefined && typeof input.on !== 'boolean') {
+        throw new DappError(
+          DappErrorCode.INVALID_REQUEST,
+          'on must be a boolean',
+        )
+      }
+      return {
+        action: input.txAction,
+        entityId: requireString(input.entityId, 'entityId'),
+        on: input.on,
+      }
     case SponsoredTransactionActions.MANIFEST_CREATE:
-      return { action: input.txAction, name: input.name }
+      return { action: input.txAction, name: requireString(input.name, 'name') }
     case SponsoredTransactionActions.MANIFEST_ATTACH:
       return {
         action: input.txAction,
-        entityId: input.entityId,
-        manifestId: input.manifestId,
+        entityId: requireString(input.entityId, 'entityId'),
+        manifestId: requireString(input.manifestId, 'manifestId'),
       }
     case SponsoredTransactionActions.MANIFEST_DETACH:
-      return { action: input.txAction, entityId: input.entityId }
+      return {
+        action: input.txAction,
+        entityId: requireString(input.entityId, 'entityId'),
+      }
     case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
     case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
-      // The content script drops non-number ids without replying.
       if (
         !Array.isArray(input.characterIds) ||
         !input.characterIds.every((id) => typeof id === 'number')
@@ -97,7 +127,7 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
       }
       return {
         action: input.txAction,
-        manifestId: input.manifestId,
+        manifestId: requireString(input.manifestId, 'manifestId'),
         characterIds: [...input.characterIds],
       }
     default:
@@ -436,7 +466,10 @@ export class EveVaultWallet implements Wallet {
         chain: input.chain ?? this.#currentChain,
       },
       mapSuccess: (m) => m.result as SuiSignAndExecuteTransactionOutput,
-      timeoutMessage: 'Transaction approval timed out',
+      // The approval popup stays open, so the player can still submit it.
+      timeoutMessage:
+        'Transaction approval timed out. It may still execute; check before retrying.',
+      timeoutCode: DappErrorCode.OUTCOME_UNKNOWN,
     })
   }
 
@@ -464,7 +497,10 @@ export class EveVaultWallet implements Wallet {
           executionErrorMessage: m.executionErrorMessage,
         }),
       }),
-      timeoutMessage: 'Sponsored transaction timed out',
+      // The vault may still be submitting it.
+      timeoutMessage:
+        'Sponsored transaction timed out. It may still execute; check before retrying.',
+      timeoutCode: DappErrorCode.OUTCOME_UNKNOWN,
     })
   }
 }

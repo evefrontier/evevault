@@ -100,7 +100,7 @@ describe('handleWebUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(5, {
       id: 'ensured-err-id',
       type: 'auth_error',
-      code: DappErrorCode.VAULT_LOCKED,
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'storage full',
     })
   })
@@ -130,7 +130,7 @@ describe('handleWebUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(5, {
       id: 'ensured-generic-id',
       type: 'auth_error',
-      code: DappErrorCode.VAULT_LOCKED,
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'Failed to complete web unlock',
     })
   })

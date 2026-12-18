@@ -4,13 +4,14 @@ import { type Browser, browser } from 'wxt/browser'
 import { APPROVAL_TIMEOUT_MS, clearApprovalStateFor } from './approvalStorage'
 
 /**
- * The code for a popup's error result: `user_rejected` when the player
- * rejected, otherwise the code the popup wrote, or `internal_error`.
+ * The code for a popup result that is not a success: `user_rejected` when the
+ * player rejected, the popup's own code on an error, otherwise
+ * `internal_error`.
  */
 export function popupErrorCode(result: Record<string, unknown>): DappErrorCode {
-  return result.status === 'rejected'
-    ? DappErrorCode.USER_REJECTED
-    : toDappErrorCode(result.code)
+  if (result.status === 'rejected') return DappErrorCode.USER_REJECTED
+  if (result.status === 'error') return toDappErrorCode(result.code)
+  return DappErrorCode.INTERNAL_ERROR
 }
 
 /** Sent to the dApp when the user closes the approval window without answering. */

@@ -247,6 +247,27 @@ describe('waitForVaultMessage', () => {
     await expect(promise).resolves.toBe('genuine')
   })
 
+  it('rejects a timeout with the given code', async () => {
+    vi.useFakeTimers()
+    const promise = waitForVaultMessage({
+      id: 'request-4',
+      successType: 'ok',
+      errorType: 'error',
+      outbound: { __to: 'Eve Vault', id: 'request-4' },
+      mapSuccess: (message) => message,
+      timeoutMessage: 'may still run',
+      timeoutCode: DappErrorCode.OUTCOME_UNKNOWN,
+    })
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.OUTCOME_UNKNOWN,
+      message: 'may still run',
+    })
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
+
+    await expectation
+  })
+
   it('rejects when no matching response arrives before the timeout', async () => {
     vi.useFakeTimers()
     const promise = waitForVaultMessage({

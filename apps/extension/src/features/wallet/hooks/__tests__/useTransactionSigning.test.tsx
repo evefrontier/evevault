@@ -1,4 +1,4 @@
-import { DappErrorCode } from '@evevault/shared/types'
+import { DappError, DappErrorCode } from '@evevault/shared/types'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -139,6 +139,22 @@ describe('useTransactionSigning', () => {
       )
       expect(onSigned).toHaveBeenCalledWith(signResult)
       expect(setLoading).toHaveBeenLastCalledWith(false)
+    })
+
+    it('stores the code of a DappError', async () => {
+      const { storeErrorResult } = stubPendingTransaction()
+      mockPrepare.mockRejectedValue(
+        new DappError(DappErrorCode.INVALID_REQUEST, 'Not signable'),
+      )
+
+      const { result } = renderHook(() => useTransactionSigning())
+
+      await act(() => result.current.withSigning(vi.fn()))
+
+      expect(storeErrorResult).toHaveBeenCalledWith(
+        'Not signable',
+        DappErrorCode.INVALID_REQUEST,
+      )
     })
 
     it('stores alias_required when the alias check blocks signing', async () => {

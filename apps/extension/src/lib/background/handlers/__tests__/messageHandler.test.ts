@@ -199,7 +199,7 @@ describe('handleMessage route policy', () => {
           id: 'connect-id',
           type: 'auth_error',
           code: DappErrorCode.INTERNAL_ERROR,
-          error: { message: 'boom' },
+          error: { message: 'Connection failed. Please try again.' },
         },
         { documentId: 'doc-1' },
       ),

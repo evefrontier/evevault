@@ -437,8 +437,8 @@ describe('handleDappLogin', () => {
     // Errors go to every id at the document the pending now belongs to.
     expect(mocks.sendPendingAuthError).toHaveBeenCalledWith(
       pending,
-      'Failed to open vault window. Please try again.',
       DappErrorCode.INTERNAL_ERROR,
+      'Failed to open vault window. Please try again.',
     )
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
   })
@@ -672,6 +672,29 @@ describe('handleDappLogin', () => {
               'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
           },
         },
+        { documentId: 'doc-1' },
+      )
+    })
+
+    it.each([
+      [
+        'failed' as const,
+        DappErrorCode.INTERNAL_ERROR,
+        'Could not open the connection approval. Please try again.',
+      ],
+      [
+        'timeout' as const,
+        DappErrorCode.TIMEOUT,
+        'Connection request timed out.',
+      ],
+    ])('tells the site its own code when the approval ends as %s', async (answer, code, message) => {
+      mocks.requestConnectApproval.mockResolvedValue(answer)
+
+      await handleDappLogin({ id: 'connect-id' }, sender, vi.fn(), 42)
+
+      expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
+        42,
+        { id: 'connect-id', type: 'auth_error', code, error: { message } },
         { documentId: 'doc-1' },
       )
     })

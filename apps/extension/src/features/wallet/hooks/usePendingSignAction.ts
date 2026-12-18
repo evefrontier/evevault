@@ -1,6 +1,6 @@
 import { useSignPopupAuth } from '@evevault/shared/hooks'
 import { useApprovalState } from '@evevault/shared/screens'
-import { DappErrorCode } from '@evevault/shared/types'
+import { DappError, DappErrorCode } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import { isAliasEnforcementError } from '@evevault/shared/wallet'
 import { useEffect, useState } from 'react'
@@ -48,6 +48,7 @@ type UsePendingSignActionOptions<TPending> = {
 
 /** The code for a signing failure the popup reports to the dApp. */
 export function signingErrorCode(error: unknown): DappErrorCode {
+  if (error instanceof DappError) return error.code
   return isAliasEnforcementError(error)
     ? DappErrorCode.ALIAS_REQUIRED
     : DappErrorCode.INTERNAL_ERROR

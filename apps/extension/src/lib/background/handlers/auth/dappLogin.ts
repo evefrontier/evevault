@@ -48,7 +48,7 @@ import {
   isAuthFlowCancelled,
   sendDappConnectSuccessToTab,
 } from './authHelpers'
-import { requestConnectApproval } from './connectApproval'
+import { type ConnectAnswer, requestConnectApproval } from './connectApproval'
 import {
   checkKeeperUnlocked,
   getEphemeralKeyPairSecretKeyFromStorage,
@@ -227,7 +227,7 @@ async function openVaultForConnect(
       // already notified.
       const pending = takePendingAttempt(attempt)
       if (pending)
-        sendPendingAuthError(pending, message, DappErrorCode.INTERNAL_ERROR)
+        sendPendingAuthError(pending, DappErrorCode.INTERNAL_ERROR, message)
     }
   } else if (attempt !== undefined) {
     setPendingAuthWindowId(attempt, windowId)
@@ -402,8 +402,35 @@ function buildDappAccountMetadata(
   return { address, publicKey }
 }
 
+// What the site is told, and what is recorded, for each unapproved answer.
+const CONNECT_REFUSALS = {
+  rejected: {
+    code: DappErrorCode.USER_REJECTED,
+    message: 'Connection request was rejected.',
+    outcome: 'rejected',
+  },
+  busy: {
+    code: DappErrorCode.BUSY,
+    message: APPROVAL_ALREADY_OPEN_ERROR,
+    outcome: 'error',
+  },
+  failed: {
+    code: DappErrorCode.INTERNAL_ERROR,
+    message: 'Could not open the connection approval. Please try again.',
+    outcome: 'error',
+  },
+  timeout: {
+    code: DappErrorCode.TIMEOUT,
+    message: 'Connection request timed out.',
+    outcome: 'abandoned',
+  },
+} as const satisfies Record<
+  Exclude<ConnectAnswer, 'approved'>,
+  { code: DappErrorCode; message: string; outcome: string }
+>
+
 // Asks the user to approve the site. Resolves false, after telling the site
-// why, when the user refused or another approval popup is open.
+// why, when the site was not approved.
 async function approveConnect(
   target: TabDocument,
   ids: string[],
@@ -412,14 +439,9 @@ async function approveConnect(
 ): Promise<boolean> {
   const answer = await requestConnectApproval(dappContext, chain)
   if (answer === 'approved') return true
-  const busy = answer === 'busy'
-  recordSignOutcome('connect', busy ? 'error' : 'rejected')
-  sendAuthErrorToTabIds(
-    target,
-    ids,
-    busy ? DappErrorCode.BUSY : DappErrorCode.USER_REJECTED,
-    busy ? APPROVAL_ALREADY_OPEN_ERROR : 'Connection request was rejected.',
-  )
+  const refusal = CONNECT_REFUSALS[answer]
+  recordSignOutcome('connect', refusal.outcome)
+  sendAuthErrorToTabIds(target, ids, refusal.code, refusal.message)
   return false
 }
 

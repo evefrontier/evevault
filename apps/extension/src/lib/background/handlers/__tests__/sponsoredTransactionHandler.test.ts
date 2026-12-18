@@ -1,4 +1,7 @@
-import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
+import {
+  SponsoredTransactionActions,
+  SponsoredTransactionError,
+} from '@evefrontier/wallet-core/sponsored-transaction'
 import {
   clearWorldPackageVersionCache,
   deriveEntityObjectId,
@@ -781,6 +784,86 @@ describe('handleSponsoredTransaction', () => {
     })
   })
 
+  it.each([
+    [401, DappErrorCode.NOT_LOGGED_IN],
+    [403, DappErrorCode.NOT_LOGGED_IN],
+    [404, DappErrorCode.INVALID_REQUEST],
+    [503, DappErrorCode.INTERNAL_ERROR],
+  ])('codes a gateway %i when preparing as %s', async (httpStatus, code) => {
+    mocks.fetchUnsignedSponsoredTransaction.mockRejectedValue(
+      new SponsoredTransactionError('fetch_failed', 'refused', { httpStatus }),
+    )
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code,
+      error: 'refused',
+      id: 'sp1',
+    })
+  })
+
+  it.each([
+    [
+      'a gateway refusal',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 400,
+      }),
+      DappErrorCode.INVALID_REQUEST,
+    ],
+    [
+      'a failed execution',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 200,
+        raw: { executionStatus: 'failure' },
+      }),
+      DappErrorCode.INTERNAL_ERROR,
+    ],
+    [
+      'a gateway error',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 502,
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
+    ],
+    [
+      'a success without a digest',
+      new SponsoredTransactionError('invalid_shape', 'refused', {
+        httpStatus: 200,
+        raw: { executionStatus: 'success' },
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
+    ],
+  ])('codes %s when executing', async (_, error, code) => {
+    mocks.executeSponsoredTransaction.mockRejectedValue(error)
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
+
+    await vi.waitFor(() =>
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+        type: 'sign_sponsored_transaction_error',
+        code,
+        error: 'refused',
+        id: 'sp1',
+      }),
+    )
+  })
+
+  it('ignores a stored code on a result that is not an error', async () => {
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', code: 'alias_required' })
+
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.INTERNAL_ERROR,
+      error: 'Transaction rejected or failed',
+      id: 'sp1',
+    })
+  })
+
   it('records an approved request that lands on chain', async () => {
     mocks.executeSponsoredTransaction.mockResolvedValue({
       digest: 'digest',
@@ -832,7 +915,7 @@ describe('handleSponsoredTransaction', () => {
     await vi.waitFor(() =>
       expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
-        code: DappErrorCode.INTERNAL_ERROR,
+        code: DappErrorCode.OUTCOME_UNKNOWN,
         error: 'down',
         id: 'sp1',
       }),

@@ -54,8 +54,8 @@ export function clearPendingAuth(): void {
 
 export function sendPendingAuthError(
   pending: PendingAuthAfterUnlock,
+  code: DappErrorCode,
   message = UNLOCK_CANCELLED_MESSAGE,
-  code: DappErrorCode = DappErrorCode.VAULT_LOCKED,
 ): void {
   const errorPayload = { message }
   if (pending.type === 'ext') {
@@ -79,7 +79,7 @@ function startPendingTimeout(): void {
     const pending = pendingAuthAfterUnlock
     pendingAuthAfterUnlock = null
     if (pending) {
-      sendPendingAuthError(pending)
+      sendPendingAuthError(pending, DappErrorCode.TIMEOUT)
     }
   }, PENDING_AUTH_TIMEOUT_MS)
 }
@@ -112,7 +112,7 @@ export function addPendingDappId(
       additionalIds: [],
     }
     startPendingTimeout()
-    sendPendingAuthError(replaced, REPLACED_MESSAGE, DappErrorCode.BUSY)
+    sendPendingAuthError(replaced, DappErrorCode.BUSY, REPLACED_MESSAGE)
     return true
   }
   // Deduplicate: only add if not already present
@@ -137,7 +137,7 @@ export function setPendingAuthAfterUnlock(
   pendingAuthAttempt += 1
   startPendingTimeout()
   if (replaced)
-    sendPendingAuthError(replaced, REPLACED_MESSAGE, DappErrorCode.BUSY)
+    sendPendingAuthError(replaced, DappErrorCode.BUSY, REPLACED_MESSAGE)
   return pendingAuthAttempt
 }
 

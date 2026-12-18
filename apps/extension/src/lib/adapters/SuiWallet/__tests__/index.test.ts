@@ -743,6 +743,62 @@ describe('EveVaultWallet', () => {
     expect(window.postMessage).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [
+      'update-metadata without metadata',
+      { txAction: SponsoredTransactionActions.UPDATE_METADATA, entityId: '1' },
+      'metadata must be an object',
+    ],
+    [
+      'manifest-attach without a manifestId',
+      { txAction: SponsoredTransactionActions.MANIFEST_ATTACH, entityId: '1' },
+      'manifestId must be a string',
+    ],
+    [
+      'manifest-create with a numeric name',
+      { txAction: SponsoredTransactionActions.MANIFEST_CREATE, name: 7 },
+      'name must be a string',
+    ],
+    [
+      'set-power-grid with a string on',
+      {
+        txAction: SponsoredTransactionActions.SET_POWER_GRID,
+        entityId: '1',
+        on: 'yes',
+      },
+      'on must be a boolean',
+    ],
+  ])('rejects %s as an invalid request', async (_, input, message) => {
+    const wallet = new EveVaultWallet()
+    vi.mocked(window.postMessage).mockClear()
+
+    await expect(
+      wallet.features[
+        EVEFRONTIER_SPONSORED_TRANSACTION
+      ].signSponsoredTransaction(input as unknown as SponsoredTransactionInput),
+    ).rejects.toMatchObject({ code: DappErrorCode.INVALID_REQUEST, message })
+    expect(window.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('tells the dApp a timed-out transaction may still execute', async () => {
+    vi.useFakeTimers()
+    const wallet = new EveVaultWallet()
+    const promise = wallet.features[
+      SuiSignAndExecuteTransaction
+    ].signAndExecuteTransaction({
+      transaction: makeTransaction('execute-json'),
+      account: { address: '0xaccount' },
+      chain: SUI_DEVNET_CHAIN,
+    } as never)
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.OUTCOME_UNKNOWN,
+    })
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
+
+    await expectation
+  })
+
   it('rejects a sponsored transaction with an unsupported action', async () => {
     const wallet = new EveVaultWallet()
     vi.mocked(window.postMessage).mockClear()

@@ -38,7 +38,8 @@ export async function handleWebUnlock(
       sendToTab(tabId, {
         id,
         type: 'auth_error',
-        code: DappErrorCode.VAULT_LOCKED,
+        // The unlock itself succeeded; storing its token failed.
+        code: DappErrorCode.INTERNAL_ERROR,
         error: errorMessage,
       })
     }

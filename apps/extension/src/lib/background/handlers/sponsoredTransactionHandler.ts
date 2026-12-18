@@ -28,7 +28,7 @@ import {
   recordDuration,
 } from '@evevault/shared/telemetry'
 import { DappError, DappErrorCode } from '@evevault/shared/types'
-import { createLogger } from '@evevault/shared/utils'
+import { createLogger, isRecord } from '@evevault/shared/utils'
 import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
 import {
@@ -66,17 +66,51 @@ const WORLD_PACKAGE_LOOKUP_FAILED_ERROR =
 const UNVERIFIABLE_TENANT_ERROR =
   'Sponsored transactions are not available on this server yet: the transaction cannot be verified'
 
-// The code for a failed sponsored request. wallet-core's refusals of the
-// dApp's input or of the transaction it builds are the dApp's request.
+// The code for a gateway refusal: 401/403 means the session is no longer
+// valid, and another 4xx refuses the dApp's request.
+function gatewayRefusalCode(httpStatus?: number): DappErrorCode | null {
+  if (httpStatus === 401 || httpStatus === 403) {
+    return DappErrorCode.NOT_LOGGED_IN
+  }
+  if (httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500) {
+    return DappErrorCode.INVALID_REQUEST
+  }
+  return null
+}
+
+// The code for a sponsored request that failed before anything was submitted.
+// wallet-core's refusals of the dApp's input or of the transaction it builds
+// are the dApp's request.
 function sponsoredErrorCode(error: unknown): DappErrorCode {
   if (error instanceof DappError) return error.code
   if (error instanceof SponsoredTransactionError) {
-    return error.code === 'invalid_input' ||
+    if (
+      error.code === 'invalid_input' ||
       error.code === 'verification_failed'
-      ? DappErrorCode.INVALID_REQUEST
-      : DappErrorCode.INTERNAL_ERROR
+    ) {
+      return DappErrorCode.INVALID_REQUEST
+    }
+    return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
   }
   return DappErrorCode.INTERNAL_ERROR
+}
+
+// The code for a failed execute. Once the signed transaction is sent it may
+// have run, unless the gateway refused it or reported how it ran.
+function executeErrorCode(error: unknown): DappErrorCode {
+  if (
+    error instanceof SponsoredTransactionError &&
+    error.code === 'execute_failed'
+  ) {
+    const refusal = gatewayRefusalCode(error.httpStatus)
+    if (refusal) return refusal
+    const ran =
+      isRecord(error.raw) &&
+      typeof error.raw.executionStatus === 'string' &&
+      error.raw.executionStatus !== ''
+    if (ran) return DappErrorCode.INTERNAL_ERROR
+  }
+  return DappErrorCode.OUTCOME_UNKNOWN
 }
 
 // wallet-core pins world packages from its testnet MVR cache for every
@@ -301,7 +335,7 @@ async function executeSponsoredTx({
     sendSponsoredError(
       target,
       messageId,
-      sponsoredErrorCode(err),
+      executeErrorCode(err),
       err instanceof Error ? err.message : 'Unknown error occurred',
     )
   }

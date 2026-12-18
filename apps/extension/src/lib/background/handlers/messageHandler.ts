@@ -209,15 +209,16 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
       runOutOfBandRoute(
         'handleDappLogin',
         handleDappLogin(m, s, sr, tabId),
-        (error) => {
-          // Settles the page's connect instead of leaving it to time out.
+        () => {
+          // Settles the page's connect instead of leaving it to time out. The
+          // error's own text stays in the log, away from the page.
           const target = senderDocument(s)
           if (target && typeof m.id === 'string') {
             sendToTab(target, {
               id: m.id,
               type: 'auth_error',
               code: DappErrorCode.INTERNAL_ERROR,
-              error: { message: getErrorMessage(error) },
+              error: { message: 'Connection failed. Please try again.' },
             })
           }
         },
