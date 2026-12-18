@@ -50,13 +50,15 @@ describe('loadDappRequest', () => {
 
     expect(loadDappRequest()).toMatchObject({ ok: false })
     expect(postMessage).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(DAPP_REQUEST_STORAGE_KEY)).toBeNull()
   })
 
-  it('says so when the site is no longer reachable', () => {
+  it('says so when the site is no longer reachable, and forgets the request', () => {
     openAsPopup(encodeRequest())
     Object.defineProperty(window, 'opener', { configurable: true, value: null })
 
     expect(loadDappRequest()).toMatchObject({ ok: false })
+    expect(sessionStorage.getItem(DAPP_REQUEST_STORAGE_KEY)).toBeNull()
   })
 
   it('says so when there is no request or it cannot be read', () => {

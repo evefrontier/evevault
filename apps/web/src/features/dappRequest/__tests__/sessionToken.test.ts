@@ -14,14 +14,11 @@ afterEach(() => localStorage.clear())
 
 describe('createSessionToken', () => {
   it('names the account and chain, for the site that connected', async () => {
-    const session = decodeJwtSession(
-      await createSessionToken({ ...params, expiresAt: 2_000_000_000 }),
-    )
+    const session = decodeJwtSession(await createSessionToken(params))
 
     expect(session).toMatchObject({
       aud: 'https://dapp.example',
       iss: window.location.origin,
-      exp: 2_000_000_000,
       payload: {
         accounts: [
           {
@@ -32,6 +29,12 @@ describe('createSessionToken', () => {
         ],
       },
     })
+  })
+
+  it('lasts 30 days, whatever the login expiry', async () => {
+    const session = decodeJwtSession(await createSessionToken(params))
+
+    expect(session.exp - session.iat).toBe(30 * 24 * 60 * 60)
   })
 
   it('signs every token with the key this browser made once', async () => {

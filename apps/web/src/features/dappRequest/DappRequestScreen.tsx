@@ -73,7 +73,6 @@ function ConnectRequest({
       publicKey,
       chain,
       audience: dapp.origin,
-      expiresAt: user?.expires_at,
     })
     await grantWebDappPermission(dapp, chain)
     replyAndClose(channel, {
@@ -114,6 +113,13 @@ function SignMessageRequest({
     refusal = {
       code: DappErrorCode.WRONG_NETWORK,
       message: 'EVE Vault is on a different network from this request.',
+    }
+  } else if (user && !address) {
+    // Without a user the approval screen asks for a login, so a user without
+    // an address can't be checked against the request.
+    refusal = {
+      code: DappErrorCode.NOT_LOGGED_IN,
+      message: 'Log out and log in again to sign for this site.',
     }
   } else if (
     address &&

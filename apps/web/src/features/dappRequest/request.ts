@@ -91,6 +91,13 @@ export function loadDappRequest(): LoadedDappRequest {
     return { ok: false, error: 'There is no request from a site to approve.' }
   }
 
+  // A request that can't be handled now never can be, so forget it.
+  const loaded = readRequest(encoded)
+  if (!loaded.ok) sessionStorage.removeItem(DAPP_REQUEST_STORAGE_KEY)
+  return loaded
+}
+
+function readRequest(encoded: string): LoadedDappRequest {
   if (!window.opener) {
     return {
       ok: false,

@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   isLocked: false,
   chain: 'sui:testnet',
   user: null as null | {
-    expires_at?: number
     profile: Record<string, unknown>
   },
   signResult: null as null | Record<string, unknown>,
@@ -86,7 +85,6 @@ vi.mock('@evevault/shared/screens', () => {
 import { DappRequestScreen } from '../DappRequestScreen'
 
 const loggedIn = {
-  expires_at: 2_000_000_000,
   profile: { sui_address: ADDRESS, sui_public_key: 'public-key' },
 }
 
@@ -132,7 +130,6 @@ describe('DappRequestScreen', () => {
     expect(reply.data.type).toBe('connect')
     expect(decodeJwtSession(reply.data.session)).toMatchObject({
       aud: APP_ORIGIN,
-      exp: 2_000_000_000,
       payload: {
         accounts: [
           {
@@ -274,6 +271,19 @@ describe('DappRequestScreen', () => {
       await waitFor(() =>
         expect(replyOf(postMessage).reason).toMatch(/^wrong_network: /),
       )
+    })
+
+    it('refuses when the login has no address to check the request against', async () => {
+      mocks.user = { profile: { sui_public_key: 'public-key' } }
+      const postMessage = openAsPopup(
+        encodeRequest({ payload: personalMessagePayload() }),
+      )
+      render(<DappRequestScreen />)
+
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toMatch(/^not_logged_in: /),
+      )
+      expect(screen.queryByText('Approve')).toBeNull()
     })
 
     it('returns invalid_request for an account that is not logged in', async () => {

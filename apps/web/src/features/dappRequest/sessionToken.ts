@@ -15,27 +15,28 @@ function getSessionKey(): Uint8Array {
   return key
 }
 
+// The token carries no authority, so it outlives the login rather than
+// making a site look disconnected each time the login renews.
+const SESSION_LIFETIME = '30d'
+
 /** The connect reply's session token: the account, for the site's origin. */
 export function createSessionToken({
   address,
   publicKey,
   chain,
   audience,
-  expiresAt,
 }: {
   address: string
   publicKey: string
   chain: SuiChain
   /** The connected site's origin. */
   audience: string
-  /** Seconds since the epoch; the token lasts an hour without it. */
-  expiresAt?: number
 }): Promise<string> {
   return createJwtSession(
     { accounts: [{ address, publicKey, chains: [chain] }] },
     {
       secretKey: getSessionKey(),
-      expirationTime: expiresAt ?? '1h',
+      expirationTime: SESSION_LIFETIME,
       issuer: window.location.origin,
       audience,
     },
