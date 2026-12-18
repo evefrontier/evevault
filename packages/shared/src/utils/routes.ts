@@ -5,6 +5,7 @@
 export const FILE_ROUTE_PATHS = [
   '/',
   '/callback',
+  '/dapp-request',
   '/not-found',
   '/wallet',
   '/wallet/add-token',
@@ -53,6 +54,7 @@ export const EXTENSION_ROUTES = {
 export const WEB_ROUTES = {
   HOME: '/',
   CALLBACK: '/callback',
+  DAPP_REQUEST: '/dapp-request',
   NOT_FOUND: '/not-found',
   WALLET: '/wallet',
   WALLET_ADD_TOKEN: '/wallet/add-token',

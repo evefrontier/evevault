@@ -19,20 +19,24 @@ export async function enrichUserWithZkLoginIfNeeded(user: User): Promise<User> {
   }
 
   const sui = user.profile?.sui_address
-  const existingSalt = (user.profile as Record<string, unknown> | undefined)
-    ?.salt
-  // Require both address and salt — salt is stripped from sessionStorage
-  // so a user loaded from storage may have sui_address but no salt.
+  const profile = user.profile as Record<string, unknown> | undefined
+  const existingSalt = profile?.salt
+  const existingPublicKey = profile?.sui_public_key
+  // Require address, salt and public key — salt is stripped from
+  // sessionStorage so a user loaded from storage may have sui_address but no
+  // salt, and a renewed session has fresh claims without any of them.
   if (
     typeof sui === 'string' &&
     sui.trim() &&
     typeof existingSalt === 'string' &&
-    existingSalt.trim()
+    existingSalt.trim() &&
+    typeof existingPublicKey === 'string' &&
+    existingPublicKey.trim()
   ) {
     return user
   }
 
-  const { salt, address } = await getZkLoginAddress({
+  const { salt, address, publicKey } = await getZkLoginAddress({
     jwt: idToken,
   })
   const decodedJwt = decodeJwt(idToken) as IdTokenClaims
@@ -45,6 +49,7 @@ export async function enrichUserWithZkLoginIfNeeded(user: User): Promise<User> {
         : {}),
       ...decodedJwt,
       sui_address: address,
+      sui_public_key: publicKey,
       salt,
     } as User['profile'],
   })

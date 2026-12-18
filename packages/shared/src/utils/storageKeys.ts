@@ -16,7 +16,7 @@ export const EVEVAULT_STORAGE_KEYS = [
   JWT_STORAGE_KEY,
 ] as const
 
-/** Extension-only persisted dApp permission store. */
+/** Persisted dApp permission store (extension storage, or web localStorage). */
 export const DAPP_PERMISSIONS_STORAGE_KEY = 'dappPermissions'
 
 /** chrome.storage.local key counting wrong PINs since the last unlock. */
@@ -28,6 +28,15 @@ export const EXTENSION_EXTRA_KEYS = [
   'transactionResult',
   DAPP_PERMISSIONS_STORAGE_KEY,
   UNLOCK_ATTEMPTS_STORAGE_KEY,
+] as const
+
+/** Web localStorage key of the key that signs dApp session tokens. */
+export const DAPP_SESSION_KEY_STORAGE_KEY = 'evevault:dapp-session-key'
+
+/** Web-only localStorage keys explicitly cleared on vault reset. */
+export const WEB_EXTRA_KEYS = [
+  DAPP_PERMISSIONS_STORAGE_KEY,
+  DAPP_SESSION_KEY_STORAGE_KEY,
 ] as const
 
 /** sessionStorage key for post-login redirect path. */

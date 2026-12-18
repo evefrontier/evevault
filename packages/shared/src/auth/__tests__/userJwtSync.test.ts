@@ -50,13 +50,14 @@ describe('enrichUserWithZkLoginIfNeeded', () => {
     expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
   })
 
-  it('returns the same user when profile has both sui_address and salt', async () => {
+  it('returns the same user when profile has sui_address, salt and public key', async () => {
     const { enrichUserWithZkLoginIfNeeded } = await import('#/auth/userJwtSync')
     const user = baseUser({
       profile: {
         sub: 'user-1',
         sui_address: '0xsui',
         salt: 'salt-abc',
+        sui_public_key: 'pk',
       } as unknown as User['profile'],
     })
 
@@ -106,6 +107,28 @@ describe('enrichUserWithZkLoginIfNeeded', () => {
     expect(out).not.toBe(user)
     expect(out.profile?.sui_address).toBe('0xzkLogin')
     expect(out.profile?.salt).toBe('salt-99')
+    expect(out.profile?.sui_public_key).toBe('pk')
+  })
+
+  it('fetches the public key when sui_address and salt are present without it', async () => {
+    const { enrichUserWithZkLoginIfNeeded } = await import('#/auth/userJwtSync')
+    mockGetZkLoginAddress.mockResolvedValue({
+      address: '0xsui',
+      salt: 'salt-abc',
+      publicKey: 'pk',
+    })
+    const user = baseUser({
+      profile: {
+        sub: 'user-1',
+        sui_address: '0xsui',
+        salt: 'salt-abc',
+      } as unknown as User['profile'],
+    })
+
+    const out = await enrichUserWithZkLoginIfNeeded(user)
+
+    expect(mockGetZkLoginAddress).toHaveBeenCalledOnce()
+    expect(out.profile?.sui_public_key).toBe('pk')
   })
 
   it('propagates the error when the zkLogin address request fails', async () => {
