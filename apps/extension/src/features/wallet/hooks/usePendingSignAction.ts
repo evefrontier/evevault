@@ -1,6 +1,8 @@
 import { useSignPopupAuth } from '@evevault/shared/hooks'
 import { useApprovalState } from '@evevault/shared/screens'
+import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
+import { isAliasEnforcementError } from '@evevault/shared/wallet'
 import { useEffect, useState } from 'react'
 import { browser } from 'wxt/browser'
 
@@ -23,7 +25,7 @@ export type PopupResultPayload =
       effects: string
     }
   | { status: 'connected' }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; code: DappErrorCode }
   | { status: 'rejected'; error: string }
   // Interim: the popup is submitting the signed transaction itself.
   | { status: 'submitting' }
@@ -42,6 +44,13 @@ type UsePendingSignActionOptions<TPending> = {
   rejectFailureError: string
   rejectLogMessage: string
   getWindowId: (pending: TPending) => number
+}
+
+/** The code for a signing failure the popup reports to the dApp. */
+export function signingErrorCode(error: unknown): DappErrorCode {
+  return isAliasEnforcementError(error)
+    ? DappErrorCode.ALIAS_REQUIRED
+    : DappErrorCode.INTERNAL_ERROR
 }
 
 function errorMessageFrom(error: unknown): string {
@@ -125,9 +134,10 @@ export function usePendingAction<TPending extends { requestId?: string }>({
 
   const storeErrorResult = (
     errorMessage: string,
+    code: DappErrorCode,
     targetPending = pending,
   ): Promise<boolean> =>
-    storeResult({ status: 'error', error: errorMessage }, targetPending)
+    storeResult({ status: 'error', error: errorMessage, code }, targetPending)
 
   return { pending, loadError, storeResult, storeErrorResult }
 }

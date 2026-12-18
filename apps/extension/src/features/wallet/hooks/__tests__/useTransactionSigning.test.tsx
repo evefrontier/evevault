@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,7 +13,10 @@ vi.mock('@/features/wallet/hooks/usePendingTransaction', () => ({
   usePendingTransaction: mockUsePendingTransaction,
 }))
 
-vi.mock('@evevault/shared/wallet', () => ({
+vi.mock('@evevault/shared/wallet', async (importOriginal) => ({
+  isAliasEnforcementError: (
+    await importOriginal<typeof import('@evevault/shared/wallet')>()
+  ).isAliasEnforcementError,
   useWalletSigningContext: mockUseWalletSigningContext,
 }))
 
@@ -137,6 +141,24 @@ describe('useTransactionSigning', () => {
       expect(setLoading).toHaveBeenLastCalledWith(false)
     })
 
+    it('stores alias_required when the alias check blocks signing', async () => {
+      const { storeErrorResult } = stubPendingTransaction()
+      mockPrepare.mockRejectedValue(
+        Object.assign(new Error('Set up an address alias first'), {
+          code: 'alias_enforcement_required',
+        }),
+      )
+
+      const { result } = renderHook(() => useTransactionSigning())
+
+      await act(() => result.current.withSigning(vi.fn()))
+
+      expect(storeErrorResult).toHaveBeenCalledWith(
+        'Set up an address alias first',
+        DappErrorCode.ALIAS_REQUIRED,
+      )
+    })
+
     it('sets error and stores error result when prepareAndSignTransaction throws', async () => {
       const { setLoading, setError, storeErrorResult } =
         stubPendingTransaction()
@@ -148,7 +170,10 @@ describe('useTransactionSigning', () => {
       await act(() => result.current.withSigning(onSigned))
 
       expect(setError).toHaveBeenCalledWith('signing failed')
-      expect(storeErrorResult).toHaveBeenCalledWith('signing failed')
+      expect(storeErrorResult).toHaveBeenCalledWith(
+        'signing failed',
+        DappErrorCode.INTERNAL_ERROR,
+      )
       expect(setLoading).toHaveBeenLastCalledWith(false)
       expect(onSigned).not.toHaveBeenCalled()
     })
@@ -179,7 +204,10 @@ describe('useTransactionSigning', () => {
       await act(() => result.current.withSigning(vi.fn()))
 
       expect(setError).toHaveBeenCalledWith('Unknown error occurred')
-      expect(storeErrorResult).toHaveBeenCalledWith('Unknown error occurred')
+      expect(storeErrorResult).toHaveBeenCalledWith(
+        'Unknown error occurred',
+        DappErrorCode.INTERNAL_ERROR,
+      )
     })
   })
 })

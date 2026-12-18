@@ -1,6 +1,7 @@
 import { createLogger } from '@evevault/shared/utils'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import { prepareAndSignTransaction } from '@/features/wallet/transactionSigning'
+import { signingErrorCode } from './usePendingSignAction'
 import { usePendingTransaction } from './usePendingTransaction'
 
 const log = createLogger()
@@ -54,7 +55,7 @@ export function useTransactionSigning() {
       if (await recoverIfLocked(errorMessage)) return
       log.error('Transaction signing failed', err)
       setError(errorMessage)
-      await storeErrorResult(errorMessage)
+      await storeErrorResult(errorMessage, signingErrorCode(err))
     } finally {
       setLoading(false)
     }

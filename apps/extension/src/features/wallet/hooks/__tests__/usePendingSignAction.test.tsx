@@ -1,4 +1,5 @@
 import { KEEPER_EPH_SIGN_LOCKED_ERROR } from '@evevault/shared'
+import { DappErrorCode } from '@evevault/shared/types'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePendingSignAction } from '../usePendingSignAction'
@@ -161,6 +162,7 @@ describe('usePendingSignAction', () => {
       const stored = await result.current.storeResult({
         status: 'error',
         error: 'x',
+        code: DappErrorCode.INTERNAL_ERROR,
       })
       expect(stored).toBe(false)
       expect(browser.storage.local.set).not.toHaveBeenCalled()
@@ -175,6 +177,7 @@ describe('usePendingSignAction', () => {
       const stored = await result.current.storeResult({
         status: 'error',
         error: 'x',
+        code: DappErrorCode.INTERNAL_ERROR,
       })
       expect(stored).toBe(false)
       expect(browser.storage.local.set).not.toHaveBeenCalled()
@@ -189,12 +192,14 @@ describe('usePendingSignAction', () => {
       const stored = await result.current.storeResult({
         status: 'error',
         error: 'rejected',
+        code: DappErrorCode.INTERNAL_ERROR,
       })
       expect(stored).toBe(true)
       expect(browser.storage.local.set).toHaveBeenCalledWith({
         transactionResult: {
           status: 'error',
           error: 'rejected',
+          code: DappErrorCode.INTERNAL_ERROR,
           windowId: 7,
           requestId: 'req-abc',
         },
@@ -209,11 +214,15 @@ describe('usePendingSignAction', () => {
       const { result } = renderHook(() => usePendingSignAction(makeOptions()))
       await waitFor(() => expect(result.current.pending).toEqual(action))
 
-      await result.current.storeErrorResult('something went wrong')
+      await result.current.storeErrorResult(
+        'something went wrong',
+        DappErrorCode.ALIAS_REQUIRED,
+      )
       expect(browser.storage.local.set).toHaveBeenCalledWith({
         transactionResult: {
           status: 'error',
           error: 'something went wrong',
+          code: DappErrorCode.ALIAS_REQUIRED,
           windowId: 3,
           requestId: 'req-err',
         },

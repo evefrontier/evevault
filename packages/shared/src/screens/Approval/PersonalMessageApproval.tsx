@@ -1,7 +1,7 @@
 import { SUI_TESTNET_CHAIN } from '@mysten/wallet-standard'
 import { Text } from '#/components'
 import { useSignPopupAuth } from '#/hooks/useSignPopupAuth'
-import type { DappRequestContext } from '#/types'
+import { DappErrorCode, type DappRequestContext } from '#/types'
 import { createLogger, toErrorMessage } from '#/utils'
 import { assertCanSign, useWalletSigningContext } from '#/wallet'
 import { SignRequestView } from './SignRequestView'
@@ -51,7 +51,7 @@ export type PersonalMessageApprovalRequest = {
 
 export type PersonalMessageApprovalResult =
   | { status: 'signed'; bytes: string; signature: string }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; code: DappErrorCode }
 
 type PersonalMessageApprovalProps = {
   /** Null while the request loads. */
@@ -119,7 +119,11 @@ export function PersonalMessageApproval({
       if (await recoverIfLocked(errorMessage)) return
       log.error('Personal message signing failed', err)
       setError(errorMessage)
-      await onResult({ status: 'error', error: errorMessage })
+      await onResult({
+        status: 'error',
+        error: errorMessage,
+        code: DappErrorCode.INTERNAL_ERROR,
+      })
     } finally {
       setLoading(false)
     }
