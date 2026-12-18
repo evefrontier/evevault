@@ -1,3 +1,4 @@
+import type { ConnectApprovalResult } from '@evevault/shared/screens'
 import type { DappRequestContext } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
@@ -15,7 +16,8 @@ const log = createLogger()
 export const CONNECT_APPROVAL_ACTION = 'connect'
 
 /** Result status the connect popup writes when the user approves. */
-export const CONNECT_APPROVED_STATUS = 'connected'
+export const CONNECT_APPROVED_STATUS: ConnectApprovalResult['status'] =
+  'connected'
 
 /** The pending action the connect popup loads. */
 export type PendingConnect = {

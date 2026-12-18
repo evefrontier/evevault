@@ -28,6 +28,7 @@ export {
   isEnforcementOverridden,
   resolveAliasEnforcementStatus,
 } from './aliasEnforcement'
+export { assertCanSign, type SignAuth } from './assertCanSign'
 export { useActiveSuiAddress } from './hooks/useActiveSuiAddress'
 export { useAddressAliases } from './hooks/useAddressAliases'
 export { useAliasProvisioning } from './hooks/useAliasProvisioning'

@@ -1,8 +1,10 @@
-import { useAuth } from '@evevault/shared/auth'
-import { useContext, useDevice, useVaultAutoLock } from '@evevault/shared/hooks'
-import { ephKeyService } from '@evevault/shared/services/vaultService'
-import { createLogger } from '@evevault/shared/utils'
 import { useEffect, useState } from 'react'
+import { useAuth } from '#/auth/hooks/useAuth'
+import { ephKeyService } from '#/services/vaultService'
+import { createLogger } from '#/utils/logger'
+import { useContext } from './useContext'
+import { useDevice } from './useDevice'
+import { useVaultAutoLock } from './useVaultAutoLock'
 
 const log = createLogger()
 

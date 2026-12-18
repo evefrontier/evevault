@@ -7,7 +7,8 @@ const { mockUseSignPopupAuth } = vi.hoisted(() => ({
   mockUseSignPopupAuth: vi.fn(),
 }))
 
-vi.mock('../useSignPopupAuth', () => ({
+vi.mock('@evevault/shared/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/hooks')>()),
   useSignPopupAuth: mockUseSignPopupAuth,
 }))
 

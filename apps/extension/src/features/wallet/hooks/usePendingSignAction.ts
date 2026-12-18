@@ -1,8 +1,8 @@
-import { isKeeperLockedError } from '@evevault/shared'
+import { useSignPopupAuth } from '@evevault/shared/hooks'
+import { useApprovalState } from '@evevault/shared/screens'
 import { createLogger } from '@evevault/shared/utils'
 import { useEffect, useState } from 'react'
 import { browser } from 'wxt/browser'
-import { useSignPopupAuth } from './useSignPopupAuth'
 
 const log = createLogger()
 
@@ -92,24 +92,28 @@ async function writePopupResult<TPending extends { requestId?: string }>(
   return true
 }
 
-export function usePendingSignAction<TPending extends { requestId?: string }>({
+type UsePendingActionOptions<TPending> = Pick<
+  UsePendingSignActionOptions<TPending>,
+  'parsePending' | 'missingError' | 'getWindowId'
+>
+
+/**
+ * Loads this popup's pending action and writes its result to storage, for
+ * screens that keep their own approval state.
+ */
+export function usePendingAction<TPending extends { requestId?: string }>({
   parsePending,
   missingError,
-  rejectError,
-  rejectFailureError,
-  rejectLogMessage,
   getWindowId,
-}: UsePendingSignActionOptions<TPending>) {
+}: UsePendingActionOptions<TPending>) {
   const [pending, setPending] = useState<TPending | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const auth = useSignPopupAuth()
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     loadPendingAction(parsePending, missingError, getWindowId)
       .then(setPending)
       .catch((err) => {
-        setError(errorMessageFrom(err))
+        setLoadError(errorMessageFrom(err))
       })
   }, [missingError, parsePending])
 
@@ -125,46 +129,36 @@ export function usePendingSignAction<TPending extends { requestId?: string }>({
   ): Promise<boolean> =>
     storeResult({ status: 'error', error: errorMessage }, targetPending)
 
-  // If a sign attempt reaches the keeper after its unlock window expired, flip
-  // this popup to the lock screen and keep the request pending instead of
-  // failing the dApp. The same request continues to approval after unlock.
-  // Returns true when the error was the recoverable locked-vault signal.
-  const recoverIfLocked = async (errorMessage: string): Promise<boolean> => {
-    if (!isKeeperLockedError(errorMessage)) return false
-    log.info('Sign request hit locked keeper; showing unlock screen for retry')
-    setError(null)
-    await auth.lock()
-    return true
-  }
+  return { pending, loadError, storeResult, storeErrorResult }
+}
 
-  const handleReject = async () => {
-    if (!pending) return
+export function usePendingSignAction<TPending extends { requestId?: string }>({
+  parsePending,
+  missingError,
+  rejectError,
+  rejectFailureError,
+  rejectLogMessage,
+  getWindowId,
+}: UsePendingSignActionOptions<TPending>) {
+  const { pending, loadError, storeResult, storeErrorResult } =
+    usePendingAction({ parsePending, missingError, getWindowId })
+  const auth = useSignPopupAuth()
 
-    try {
-      // Only close once the rejection is actually recorded; closing on a
-      // refused write would leave the dApp request hanging with no response.
-      if (
-        await storeResult({ status: 'rejected', error: rejectError }, pending)
-      ) {
-        window.close()
-      } else {
-        setError(rejectFailureError)
-      }
-    } catch (err) {
-      log.error(rejectLogMessage, err)
-      setError(rejectFailureError)
-    }
-  }
+  const approval = useApprovalState<PopupResultPayload>({
+    onResult: (result) => storeResult(result),
+    onClose: () => window.close(),
+    lock: auth.lock,
+    canReject: !!pending,
+    rejectError,
+    rejectFailureError,
+    rejectLogMessage,
+  })
 
   return {
     pending,
-    loading,
-    setLoading,
-    error,
-    setError,
+    ...approval,
+    error: approval.error ?? loadError,
     auth,
-    handleReject,
-    recoverIfLocked,
     storeResult,
     storeErrorResult,
   }

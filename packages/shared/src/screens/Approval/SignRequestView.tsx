@@ -1,15 +1,9 @@
-import {
-  Button,
-  Checkbox,
-  Heading,
-  NetworkSelector,
-  Text,
-} from '@evevault/shared/components'
-import type { DappRequestContext } from '@evevault/shared/types'
-import { formatAddress } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import { type ReactNode, useState } from 'react'
-import type { useSignPopupAuth } from '@/features/wallet/hooks'
+import { Button, Checkbox, Heading, NetworkSelector, Text } from '#/components'
+import type { useSignPopupAuth } from '#/hooks/useSignPopupAuth'
+import type { DappRequestContext } from '#/types'
+import { formatAddress } from '#/utils'
 import { SignPopupAuthGate } from './SignPopupAuthGate'
 
 const DEFAULT_ACKNOWLEDGEMENT_LABEL =

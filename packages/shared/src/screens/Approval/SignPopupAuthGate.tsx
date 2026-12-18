@@ -1,7 +1,7 @@
-import { Button, Heading, Text } from '@evevault/shared/components'
-import { LockScreen } from '@evevault/shared/screens'
 import type { User } from 'oidc-client-ts'
 import type { ReactNode } from 'react'
+import { Button, Heading, Text } from '#/components'
+import { LockScreen } from '#/screens/Lockscreen'
 
 export interface SignPopupAuthGateProps {
   isLocked: boolean

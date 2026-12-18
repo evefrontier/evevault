@@ -27,7 +27,8 @@ vi.mock('@/features/wallet/components/TransactionSimulationPanel', () => ({
   TransactionSimulationPanel: () => null,
 }))
 
-vi.mock('@/features/wallet/components/SignRequestView', () => ({
+vi.mock('@evevault/shared/screens', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/screens')>()),
   SignRequestView: ({
     children,
     title,
