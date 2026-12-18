@@ -4,7 +4,7 @@
 #   docker build -f apps/web/Dockerfile --build-arg TIER=live .
 
 # The bundle is architecture-independent: build it once on the build platform.
-FROM --platform=$BUILDPLATFORM node:26.15.0-slim AS build
+FROM --platform=$BUILDPLATFORM node:26.15.1-slim AS build
 RUN npm install -g bun@1.4.5
 WORKDIR /src
 COPY . .
