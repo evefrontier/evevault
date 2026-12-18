@@ -20,6 +20,13 @@ vi.mock('@evevault/shared/components/Icon', () => ({
   default: () => null,
 }))
 
+const telemetry = vi.hoisted(() => ({ consent: 'granted' }))
+
+vi.mock('@evevault/shared/stores', () => ({
+  useTelemetryStore: (selector: (s: { telemetryConsent: string }) => unknown) =>
+    selector({ telemetryConsent: telemetry.consent }),
+}))
+
 const UA = {
   iPhoneSafari:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
@@ -60,6 +67,7 @@ describe('PwaInstallBanner', () => {
   beforeEach(() => {
     localStorage.clear()
     setStandalone(false)
+    telemetry.consent = 'granted'
   })
 
   afterEach(() => {
@@ -114,7 +122,7 @@ describe('PwaInstallBanner', () => {
     expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
   })
 
-  it('stays visible when the install prompt is declined', async () => {
+  it('hides after a declined prompt until the browser offers again', async () => {
     setDevice(UA.mac)
     render(<PwaInstallBanner />)
     fireInstallPrompt('dismissed')
@@ -122,7 +130,32 @@ describe('PwaInstallBanner', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Install' }))
     })
-    expect(screen.getByLabelText('Install EVE Vault')).not.toBeNull()
+    expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+
+    fireInstallPrompt('accepted')
+    expect(screen.getByRole('button', { name: 'Install' })).not.toBeNull()
+  })
+
+  it('hides when the app is installed from the browser menu', () => {
+    setDevice(UA.mac)
+    render(<PwaInstallBanner />)
+    fireInstallPrompt('dismissed')
+
+    act(() => {
+      window.dispatchEvent(new Event('appinstalled'))
+    })
+    expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+  })
+
+  it('waits until telemetry consent is answered', () => {
+    telemetry.consent = 'unset'
+    setDevice(UA.iPhoneSafari, 5)
+    const { rerender } = render(<PwaInstallBanner />)
+    expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+
+    telemetry.consent = 'denied'
+    rerender(<PwaInstallBanner />)
+    expect(screen.getByText(IOS_TEXT)).not.toBeNull()
   })
 
   it('remembers a dismissal and hides the banner', () => {

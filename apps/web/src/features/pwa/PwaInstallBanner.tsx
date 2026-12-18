@@ -1,5 +1,6 @@
 import { Button } from '@evevault/shared/components'
 import Icon from '@evevault/shared/components/Icon'
+import { useTelemetryStore } from '@evevault/shared/stores'
 import { useEffect, useState } from 'react'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -29,6 +30,7 @@ export function PwaInstallBanner() {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null)
   const [mode, setMode] = useState<'chromium' | 'ios' | null>(null)
+  const telemetryConsent = useTelemetryStore((s) => s.telemetryConsent)
 
   useEffect(() => {
     if (localStorage.getItem(DISMISSED_KEY)) return
@@ -39,14 +41,23 @@ export function PwaInstallBanner() {
       return
     }
 
-    const handler = (e: Event) => {
+    const onPrompt = (e: Event) => {
       e.preventDefault()
       setInstallPrompt(e as BeforeInstallPromptEvent)
       setMode('chromium')
     }
+    // Fires for installs from the browser's own menu too, which skip install().
+    const onInstalled = () => {
+      setInstallPrompt(null)
+      setMode(null)
+    }
 
-    window.addEventListener('beforeinstallprompt', handler)
-    return () => window.removeEventListener('beforeinstallprompt', handler)
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
   }, [])
 
   const dismiss = () => {
@@ -57,12 +68,14 @@ export function PwaInstallBanner() {
   const install = async () => {
     if (!installPrompt) return
     await installPrompt.prompt()
-    const { outcome } = await installPrompt.userChoice
-    if (outcome === 'accepted') setMode(null)
+    await installPrompt.userChoice
+    // A prompt can only be shown once; wait for the next beforeinstallprompt.
     setInstallPrompt(null)
+    setMode(null)
   }
 
-  if (!mode) return null
+  // The telemetry consent bar uses the same bottom edge; let it go first.
+  if (!mode || telemetryConsent === 'unset') return null
 
   return (
     <aside
