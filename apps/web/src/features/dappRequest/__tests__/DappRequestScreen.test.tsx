@@ -23,7 +23,14 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@evevault/shared', () => ({
-  LockScreen: () => <div>Lock screen</div>,
+  LockScreen: ({ onResetComplete }: { onResetComplete?: () => void }) => (
+    <div>
+      Lock screen
+      <button type="button" onClick={onResetComplete}>
+        Reset vault
+      </button>
+    </div>
+  ),
 }))
 
 vi.mock('@evevault/shared/auth', () => ({
@@ -164,6 +171,16 @@ describe('DappRequestScreen', () => {
       type: 'reject',
       reason: 'vault_locked: EVE Vault is locked.',
     })
+  })
+
+  it('resetting the vault at the lock screen refuses the request', () => {
+    mocks.isLocked = true
+    const postMessage = openAsPopup(encodeRequest())
+    render(<DappRequestScreen />)
+
+    fireEvent.click(screen.getByText('Reset vault'))
+
+    expect(replyOf(postMessage).reason).toMatch(/^vault_locked: /)
   })
 
   it('refuses an unconnected site without showing the request', async () => {

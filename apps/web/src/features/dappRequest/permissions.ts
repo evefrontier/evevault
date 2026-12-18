@@ -20,7 +20,9 @@ function readPermissions(): DappPermissionStore {
   }
 }
 
-export function grantWebDappPermission(
+const PERMISSIONS_LOCK = 'evevault:dapp-permissions'
+
+function grant(
   context: DappRequestContext,
   chain: SuiChain,
 ): DappRequestContext {
@@ -30,6 +32,18 @@ export function grantWebDappPermission(
     JSON.stringify(granted.store),
   )
   return granted.context
+}
+
+/**
+ * Connects the site on `chain`. Held under a Web Lock so popups approving at
+ * the same time don't overwrite each other's grant.
+ */
+export async function grantWebDappPermission(
+  context: DappRequestContext,
+  chain: SuiChain,
+): Promise<DappRequestContext> {
+  if (!navigator.locks) return grant(context, chain)
+  return navigator.locks.request(PERMISSIONS_LOCK, () => grant(context, chain))
 }
 
 export function checkWebDappPermission(

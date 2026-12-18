@@ -75,7 +75,7 @@ function ConnectRequest({
       audience: dapp.origin,
       expiresAt: user?.expires_at,
     })
-    grantWebDappPermission(dapp, chain)
+    await grantWebDappPermission(dapp, chain)
     replyAndClose(channel, {
       type: 'resolve',
       data: { type: 'connect', session },
@@ -188,7 +188,19 @@ function PlannedRequest({
   if (isLocked) {
     return (
       <div className="flex flex-col items-center gap-4 h-full">
-        <LockScreen isPinSet={isPinSet} unlock={unlock} />
+        <LockScreen
+          isPinSet={isPinSet}
+          unlock={unlock}
+          // A reset forgets every connected site and the login redirect, so
+          // the site has to ask again.
+          onResetComplete={() =>
+            rejectRequest(
+              channel,
+              DappErrorCode.VAULT_LOCKED,
+              'EVE Vault was reset on this device.',
+            )
+          }
+        />
         <Button
           variant="secondary"
           onClick={() =>
