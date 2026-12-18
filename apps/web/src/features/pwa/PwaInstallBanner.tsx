@@ -1,7 +1,10 @@
 import { Button } from '@evevault/shared/components'
 import Icon from '@evevault/shared/components/Icon'
 import { useTelemetryStore } from '@evevault/shared/stores'
-import { useEffect, useState } from 'react'
+import { createLogger } from '@evevault/shared/utils'
+import { useEffect, useRef, useState } from 'react'
+
+const log = createLogger()
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -9,6 +12,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISSED_KEY = 'pwa-install-dismissed'
+// Read by Layout to keep the bottom of the page clear of the banner.
+const HEIGHT_VAR = '--bottom-banner-height'
 
 function isStandalone(): boolean {
   return (
@@ -31,6 +36,9 @@ export function PwaInstallBanner() {
     useState<BeforeInstallPromptEvent | null>(null)
   const [mode, setMode] = useState<'chromium' | 'ios' | null>(null)
   const telemetryConsent = useTelemetryStore((s) => s.telemetryConsent)
+  const bannerRef = useRef<HTMLElement>(null)
+  // The telemetry consent bar uses the same bottom edge; let it go first.
+  const visible = mode !== null && telemetryConsent !== 'unset'
 
   useEffect(() => {
     if (localStorage.getItem(DISMISSED_KEY)) return
@@ -42,6 +50,7 @@ export function PwaInstallBanner() {
     }
 
     const onPrompt = (e: Event) => {
+      if (localStorage.getItem(DISMISSED_KEY)) return
       e.preventDefault()
       setInstallPrompt(e as BeforeInstallPromptEvent)
       setMode('chromium')
@@ -60,6 +69,20 @@ export function PwaInstallBanner() {
     }
   }, [])
 
+  useEffect(() => {
+    const banner = bannerRef.current
+    if (!visible || !banner) return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty(HEIGHT_VAR, `${banner.offsetHeight}px`)
+    })
+    observer.observe(banner)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty(HEIGHT_VAR)
+    }
+  }, [visible])
+
   const dismiss = () => {
     localStorage.setItem(DISMISSED_KEY, '1')
     setMode(null)
@@ -67,19 +90,24 @@ export function PwaInstallBanner() {
 
   const install = async () => {
     if (!installPrompt) return
-    await installPrompt.prompt()
-    await installPrompt.userChoice
-    // A prompt can only be shown once; wait for the next beforeinstallprompt.
-    setInstallPrompt(null)
-    setMode(null)
+    try {
+      await installPrompt.prompt()
+      await installPrompt.userChoice
+    } catch (error) {
+      log.warn('Install prompt failed', error)
+    } finally {
+      // A prompt can only be shown once; wait for the next beforeinstallprompt.
+      setInstallPrompt(null)
+      setMode(null)
+    }
   }
 
-  // The telemetry consent bar uses the same bottom edge; let it go first.
-  if (!mode || telemetryConsent === 'unset') return null
+  if (!visible) return null
 
   return (
     <aside
-      className="fixed bottom-0 left-0 right-0 z-[9998] flex items-stretch backdrop-blur-[2px] bg-[var(--toast-backdrop)] border-t border-[var(--neutral-50)] animate-[pwa-slide-up_300ms_ease-out]"
+      ref={bannerRef}
+      className="fixed bottom-0 left-0 right-0 z-[900] flex items-stretch backdrop-blur-[2px] bg-[var(--toast-backdrop)] border-t border-[var(--neutral-50)] animate-[pwa-slide-up_300ms_ease-out]"
       aria-label="Install EVE Vault"
     >
       {/* Red accent bar */}

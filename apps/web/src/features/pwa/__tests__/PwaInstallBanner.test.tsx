@@ -21,6 +21,11 @@ vi.mock('@evevault/shared/components/Icon', () => ({
 }))
 
 const telemetry = vi.hoisted(() => ({ consent: 'granted' }))
+const logger = vi.hoisted(() => ({ warn: vi.fn() }))
+
+vi.mock('@evevault/shared/utils', () => ({
+  createLogger: () => logger,
+}))
 
 vi.mock('@evevault/shared/stores', () => ({
   useTelemetryStore: (selector: (s: { telemetryConsent: string }) => unknown) =>
@@ -49,11 +54,14 @@ function setStandalone(matches: boolean) {
   window.matchMedia = vi.fn().mockReturnValue({ matches })
 }
 
-function fireInstallPrompt(outcome: 'accepted' | 'dismissed') {
+function fireInstallPrompt(
+  outcome: 'accepted' | 'dismissed',
+  prompt = vi.fn().mockResolvedValue(undefined),
+) {
   const event = Object.assign(
     new Event('beforeinstallprompt', { cancelable: true }),
     {
-      prompt: vi.fn().mockResolvedValue(undefined),
+      prompt,
       userChoice: Promise.resolve({ outcome }),
     },
   )
@@ -68,10 +76,22 @@ describe('PwaInstallBanner', () => {
     localStorage.clear()
     setStandalone(false)
     telemetry.consent = 'granted'
+    logger.warn.mockClear()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe() {
+          this.callback()
+        }
+        disconnect() {}
+      },
+    )
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it.each([
@@ -164,5 +184,41 @@ describe('PwaInstallBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(localStorage.getItem('pwa-install-dismissed')).toBe('1')
     expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+  })
+
+  it('stays dismissed if the browser offers the install again', () => {
+    setDevice(UA.mac)
+    render(<PwaInstallBanner />)
+    fireInstallPrompt('dismissed')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    const event = fireInstallPrompt('dismissed')
+    expect(event.defaultPrevented).toBe(false)
+    expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+  })
+
+  it('hides and logs when the install prompt fails', async () => {
+    setDevice(UA.mac)
+    render(<PwaInstallBanner />)
+    fireInstallPrompt(
+      'dismissed',
+      vi.fn().mockRejectedValue(new DOMException('', 'InvalidStateError')),
+    )
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    })
+    expect(logger.warn).toHaveBeenCalledOnce()
+    expect(screen.queryByLabelText('Install EVE Vault')).toBeNull()
+  })
+
+  it('publishes its height for the layout only while visible', () => {
+    setDevice(UA.iPhoneSafari, 5)
+    render(<PwaInstallBanner />)
+    const root = document.documentElement
+    expect(root.style.getPropertyValue('--bottom-banner-height')).toBe('0px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(root.style.getPropertyValue('--bottom-banner-height')).toBe('')
   })
 })
