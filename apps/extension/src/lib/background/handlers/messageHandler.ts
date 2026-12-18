@@ -230,12 +230,13 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
       runAsyncRoute(
         'handleDappDisconnect',
         handleDappDisconnect(m, s, sr),
-        (error) =>
+        // The error's own text stays in the log, away from the page.
+        () =>
           sendDisconnectResponse(s, sr, {
             id: m.id,
             type: 'disconnect_error',
             code: DappErrorCode.INTERNAL_ERROR,
-            error: { message: getErrorMessage(error) },
+            error: { message: 'Disconnect failed. Please try again.' },
           }),
       ),
   },

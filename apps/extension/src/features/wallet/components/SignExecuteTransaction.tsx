@@ -74,11 +74,13 @@ function SignAndExecuteTransaction() {
           signature,
           digest,
           effects,
-        })
+        }).catch(() => false)
         // A refused write (e.g. missing requestId) must surface as an error.
+        // The transaction has already run, so the dApp must not retry it.
         if (!stored) {
-          throw new Error(
-            'Failed to record the signing result. Please try again.',
+          throw new DappError(
+            DappErrorCode.OUTCOME_UNKNOWN,
+            `Transaction ${digest} was submitted, but its result could not be recorded. Check it before retrying.`,
           )
         }
 

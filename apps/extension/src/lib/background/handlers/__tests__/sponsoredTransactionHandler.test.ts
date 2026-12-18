@@ -788,6 +788,8 @@ describe('handleSponsoredTransaction', () => {
     [401, DappErrorCode.NOT_LOGGED_IN],
     [403, DappErrorCode.NOT_LOGGED_IN],
     [404, DappErrorCode.INVALID_REQUEST],
+    [408, DappErrorCode.TIMEOUT],
+    [429, DappErrorCode.BUSY],
     [503, DappErrorCode.INTERNAL_ERROR],
   ])('codes a gateway %i when preparing as %s', async (httpStatus, code) => {
     mocks.fetchUnsignedSponsoredTransaction.mockRejectedValue(
@@ -819,6 +821,20 @@ describe('handleSponsoredTransaction', () => {
         raw: { executionStatus: 'failure' },
       }),
       DappErrorCode.INTERNAL_ERROR,
+    ],
+    [
+      'a rate limit',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 429,
+      }),
+      DappErrorCode.BUSY,
+    ],
+    [
+      'a gateway timeout',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 408,
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
     ],
     [
       'a gateway error',

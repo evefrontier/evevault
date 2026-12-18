@@ -251,8 +251,13 @@ describe('SignAndExecuteTransaction', () => {
     )
   })
 
-  it('sets error when storeResult returns false', async () => {
-    const storeResult = vi.fn(() => Promise.resolve(false))
+  it.each([
+    ['returns false', () => Promise.resolve(false)],
+    ['throws', () => Promise.reject(new Error('storage down'))],
+  ])('reports an unknown outcome when recording the executed result %s', async (_, record) => {
+    const storeResult = vi.fn((result: Record<string, unknown>) =>
+      result.status === 'submitting' ? Promise.resolve(true) : record(),
+    )
     const execSuiClient = {
       executeTransaction: vi.fn(() =>
         Promise.resolve({ digest: 'd', effects: { v2: {} } }),
@@ -296,7 +301,11 @@ describe('SignAndExecuteTransaction', () => {
     await waitFor(() => expect(capturedCb).toBeDefined())
     await expect(
       capturedCb!({ bytes: 'b64', signature: 'sig', txb: {}, windowId: 1 }),
-    ).rejects.toThrow('Failed to record the signing result')
+    ).rejects.toMatchObject({
+      code: DappErrorCode.OUTCOME_UNKNOWN,
+      message:
+        'Transaction digest123 was submitted, but its result could not be recorded. Check it before retrying.',
+    })
   })
 
   describe('telemetry', () => {

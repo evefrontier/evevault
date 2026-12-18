@@ -67,11 +67,14 @@ const UNVERIFIABLE_TENANT_ERROR =
   'Sponsored transactions are not available on this server yet: the transaction cannot be verified'
 
 // The code for a gateway refusal: 401/403 means the session is no longer
-// valid, and another 4xx refuses the dApp's request.
+// valid, 429 asks the dApp to retry later, and another 4xx refuses the dApp's
+// request. A 408 is not a refusal: the request may have run.
 function gatewayRefusalCode(httpStatus?: number): DappErrorCode | null {
   if (httpStatus === 401 || httpStatus === 403) {
     return DappErrorCode.NOT_LOGGED_IN
   }
+  if (httpStatus === 429) return DappErrorCode.BUSY
+  if (httpStatus === 408) return null
   if (httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500) {
     return DappErrorCode.INVALID_REQUEST
   }
@@ -90,6 +93,7 @@ function sponsoredErrorCode(error: unknown): DappErrorCode {
     ) {
       return DappErrorCode.INVALID_REQUEST
     }
+    if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
     return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
   }
   return DappErrorCode.INTERNAL_ERROR

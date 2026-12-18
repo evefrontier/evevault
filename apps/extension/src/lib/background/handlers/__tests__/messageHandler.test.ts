@@ -498,8 +498,11 @@ describe('handleMessage route policy', () => {
     })
   })
 
-  it('sends disconnect_error when handleDappDisconnect throws unexpectedly', async () => {
-    mocks.revokeDappPermission.mockRejectedValueOnce(new Error('DB exploded'))
+  it.each([
+    ['an Error', new Error('DB exploded')],
+    ['a non-Error value', 'plain string'],
+  ])('sends a fixed disconnect_error when handleDappDisconnect throws %s', async (_, thrown) => {
+    mocks.revokeDappPermission.mockRejectedValueOnce(thrown)
     const sendResponse = vi.fn()
 
     handleMessage(
@@ -513,27 +516,7 @@ describe('handleMessage route policy', () => {
         id: 'disc-err',
         type: 'disconnect_error',
         code: DappErrorCode.INTERNAL_ERROR,
-        error: { message: 'DB exploded' },
-      })
-    })
-  })
-
-  it('sends disconnect_error with Unknown error occurred for non-Error throws', async () => {
-    mocks.revokeDappPermission.mockRejectedValueOnce('plain string')
-    const sendResponse = vi.fn()
-
-    handleMessage(
-      { type: WalletStandardMessageTypes.DISCONNECT, id: 'disc-str' },
-      dappSender(),
-      sendResponse,
-    )
-
-    await vi.waitFor(() => {
-      expect(sendResponse).toHaveBeenCalledWith({
-        id: 'disc-str',
-        type: 'disconnect_error',
-        code: DappErrorCode.INTERNAL_ERROR,
-        error: { message: 'Unknown error occurred' },
+        error: { message: 'Disconnect failed. Please try again.' },
       })
     })
   })
