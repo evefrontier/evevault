@@ -150,7 +150,7 @@ describe('fetchZkProof', () => {
     ).rejects.toThrow(/not valid JSON/)
   })
 
-  it('re-throws when fetch itself rejects with a network error', async () => {
+  it('names the prover host when fetch itself rejects with a network error', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockRejectedValue(new Error('Network failure')),
@@ -164,6 +164,6 @@ describe('fetchZkProof', () => {
         idToken: ID_TOKEN,
         network: 'testnet',
       }),
-    ).rejects.toThrow('Network failure')
+    ).rejects.toThrow(/^Could not reach /)
   })
 })

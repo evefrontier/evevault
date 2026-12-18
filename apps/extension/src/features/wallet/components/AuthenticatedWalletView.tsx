@@ -54,7 +54,6 @@ export function AuthenticatedWalletView({
   tenantId,
   devMode,
   faucetUrl,
-  authError,
   deviceError,
   txDigest,
   onDevModeToggle,
@@ -70,7 +69,6 @@ export function AuthenticatedWalletView({
   tenantId: TenantId
   devMode: boolean
   faucetUrl?: string | null
-  authError: string | null
   deviceError: string | null
   txDigest: string | null
   onDevModeToggle: () => void
@@ -86,10 +84,6 @@ export function AuthenticatedWalletView({
     : undefined
   // Display only of the vault unlock window.
   const unlockRemainingLabel = useUnlockTimeRemaining(devMode) ?? undefined
-
-  useEffect(() => {
-    if (authError) showErrorToast('AuthError', authError)
-  }, [authError, showErrorToast])
 
   useEffect(() => {
     if (deviceError) showErrorToast('DeviceError', deviceError)

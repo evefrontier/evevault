@@ -78,7 +78,7 @@ describe('timedFetch', () => {
     ])
   })
 
-  it('records network_error without a latency and rethrows', async () => {
+  it('records network_error without a latency and throws naming the host', async () => {
     const failure = new TypeError('Failed to fetch')
     vi.stubGlobal(
       'fetch',
@@ -87,9 +87,13 @@ describe('timedFetch', () => {
       }),
     )
 
-    await expect(timedFetch('vault_api', 'https://api.example')).rejects.toBe(
-      failure,
-    )
+    const thrown = await timedFetch(
+      'vault_api',
+      'https://api.example/auth/zklogin?x=1',
+    ).catch((error) => error)
+
+    expect(thrown.message).toBe('Could not reach api.example')
+    expect(thrown.cause).toBe(failure)
     expect(recorded()).toEqual([
       {
         m: 'vault_dependency_requests_total',
@@ -97,6 +101,20 @@ describe('timedFetch', () => {
         v: 1,
       },
     ])
+  })
+
+  it('rethrows an abort unchanged', async () => {
+    const abort = new DOMException('The user aborted a request.', 'AbortError')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw abort
+      }),
+    )
+
+    await expect(timedFetch('vault_api', 'https://api.example')).rejects.toBe(
+      abort,
+    )
   })
 })
 

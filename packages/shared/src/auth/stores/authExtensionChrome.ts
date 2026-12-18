@@ -30,7 +30,15 @@ export function createExtensionAuthListener(
     }
 
     if (message.type === 'auth_error') {
-      reject(message.error)
+      const { error } = message
+      reject(
+        error instanceof Error
+          ? error
+          : new Error(
+              (error as { message?: string } | undefined)?.message ??
+                'Unknown error',
+            ),
+      )
     }
   }
 

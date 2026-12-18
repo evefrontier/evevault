@@ -83,6 +83,14 @@ describe('getZkLoginAddress', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('names the API host when the request gets no response', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    await expect(getZkLoginAddress({ jwt: JWT })).rejects.toThrow(
+      'Could not reach api.test.pub.evefrontier.com',
+    )
+  })
+
   it('throws when a 200 response is missing salt/address', async () => {
     fetchMock.mockResolvedValue(okResponse({ publicKey: 'pk' }))
 

@@ -133,6 +133,19 @@ describe('authStore.extensionLogin()', () => {
     expect(removeListener).toHaveBeenCalledWith(listener)
   })
 
+  it('rejects with the message of a serialized auth_error', async () => {
+    const promise = useAuthStore.getState().extensionLogin()
+    const listener = addListener.mock.calls[0][0] as ChromeMessageListener
+
+    listener({
+      id: 'uuid-1',
+      type: 'auth_error',
+      error: { message: 'Could not reach api.example' },
+    })
+
+    await expect(promise).rejects.toThrow('Could not reach api.example')
+  })
+
   it('ignores messages with a non-matching messageId', async () => {
     const tokenResponse = makeTokenResponse()
     h.mockParseOAuthTokenResponse.mockReturnValue(tokenResponse)
