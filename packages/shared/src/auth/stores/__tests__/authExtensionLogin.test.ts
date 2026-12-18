@@ -134,7 +134,7 @@ describe('authExtensionLogin()', () => {
       expect(h.mockSyncPrimaryJwt).not.toHaveBeenCalled()
     })
 
-    it("rejection with non-Error: sets error to 'Unknown error'", async () => {
+    it('rejection with non-Error: shows its text', async () => {
       mockExtensionLogin.mockRejectedValue('Another error')
 
       const user = await loginExtensionSession(
@@ -144,7 +144,7 @@ describe('authExtensionLogin()', () => {
       )
 
       expect(user).toBeUndefined()
-      expect(mockSet).toHaveBeenCalledWith({ error: 'Unknown error' })
+      expect(mockSet).toHaveBeenCalledWith({ error: 'Another error' })
       expect(mockSet).toHaveBeenCalledWith({ loading: false })
       expect(h.mockStoreUser).not.toHaveBeenCalled()
       expect(h.mockSyncPrimaryJwt).not.toHaveBeenCalled()
