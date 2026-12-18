@@ -16,17 +16,17 @@ const {
   mockGetUnlockRemainingMs: vi.fn(),
 }))
 
-vi.mock('@evevault/shared/auth', () => ({ useAuth: mockUseAuth }))
-vi.mock('@evevault/shared/hooks', () => ({
-  useDevice: mockUseDevice,
-  useContext: mockUseContext,
+vi.mock('#/auth/hooks/useAuth', () => ({ useAuth: mockUseAuth }))
+vi.mock('../useDevice', () => ({ useDevice: mockUseDevice }))
+vi.mock('../useContext', () => ({ useContext: mockUseContext }))
+vi.mock('../useVaultAutoLock', () => ({
   useVaultAutoLock: mockUseVaultAutoLock,
 }))
-vi.mock('@evevault/shared/services/vaultService', () => ({
+vi.mock('#/services/vaultService', () => ({
   ephKeyService: { getUnlockRemainingMs: mockGetUnlockRemainingMs },
 }))
-vi.mock('@evevault/shared/utils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@evevault/shared/utils')>()
+vi.mock('#/utils/logger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#/utils/logger')>()
   return {
     ...actual,
     createLogger: () => ({

@@ -1,18 +1,17 @@
-import { createMockUser } from '@evevault/shared/testing'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { useSignPopupAuth } from '@/features/wallet/hooks'
+import type { useSignPopupAuth } from '#/hooks/useSignPopupAuth'
+import { createMockUser } from '#/testing'
 import { SignRequestView } from '../SignRequestView'
 
-vi.mock('@/features/wallet/components/SignPopupAuthGate', () => ({
+vi.mock('../SignPopupAuthGate', () => ({
   SignPopupAuthGate: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
 }))
 
-vi.mock('@evevault/shared/components', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@evevault/shared/components')>()
+vi.mock('#/components', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#/components')>()
   return {
     ...actual,
     Button: ({

@@ -6,6 +6,7 @@ import {
 import { useRequireAlias } from '@evevault/shared'
 import { Text } from '@evevault/shared/components'
 import Json from '@evevault/shared/components/Json'
+import { SignRequestView } from '@evevault/shared/screens'
 import { isAvailableTenantId } from '@evevault/shared/stores'
 import type { PendingSponsoredTransaction } from '@evevault/shared/types'
 import {
@@ -26,7 +27,6 @@ import {
   transactionContainsAddressAliasCall,
 } from '../aliasCallGuard'
 import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
-import { SignRequestView } from './SignRequestView'
 import { TransactionRiskPanel } from './TransactionRiskPanel'
 import { TransactionSimulationPanel } from './TransactionSimulationPanel'
 

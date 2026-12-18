@@ -5,6 +5,7 @@ import {
 } from '@evefrontier/wallet-core/transaction'
 import { useRequireAlias } from '@evevault/shared'
 import Json from '@evevault/shared/components/Json'
+import { SignRequestView } from '@evevault/shared/screens'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
   SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
@@ -23,7 +24,6 @@ import {
 } from '../aliasCallGuard'
 import { highGasBudgetSui } from '../gasBudgetGuard'
 import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
-import { SignRequestView } from './SignRequestView'
 import { TransactionRiskPanel } from './TransactionRiskPanel'
 import { TransactionSimulationPanel } from './TransactionSimulationPanel'
 
