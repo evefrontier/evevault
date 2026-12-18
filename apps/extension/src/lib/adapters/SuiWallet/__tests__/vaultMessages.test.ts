@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APPROVAL_TIMEOUT_MS, waitForVaultMessage } from '../vaultMessages'
 
@@ -71,10 +72,39 @@ describe('waitForVaultMessage', () => {
       __from: 'Eve Vault',
       id: 'request-2',
       type: 'error',
+      code: DappErrorCode.USER_REJECTED,
       error: 'rejected',
     })
 
-    await expect(promise).rejects.toThrow('rejected')
+    await expect(promise).rejects.toMatchObject({
+      name: 'DappError',
+      code: DappErrorCode.USER_REJECTED,
+      message: 'rejected',
+    })
+  })
+
+  it('codes an error response without a known code as internal_error', async () => {
+    const promise = waitForVaultMessage({
+      id: 'request-uncoded',
+      successType: 'ok',
+      errorType: 'error',
+      outbound: { __to: 'Eve Vault', id: 'request-uncoded' },
+      mapSuccess: (message) => message,
+      timeoutMessage: 'timed out',
+    })
+
+    dispatchVaultMessage({
+      __from: 'Eve Vault',
+      id: 'request-uncoded',
+      type: 'error',
+      code: 'not_a_code',
+      error: 'odd',
+    })
+
+    await expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.INTERNAL_ERROR,
+      message: 'odd',
+    })
   })
 
   it('uses the message from structured error responses', async () => {
@@ -227,7 +257,10 @@ describe('waitForVaultMessage', () => {
       mapSuccess: (message) => message,
       timeoutMessage: 'approval timed out',
     })
-    const expectation = expect(promise).rejects.toThrow('approval timed out')
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.TIMEOUT,
+      message: 'approval timed out',
+    })
 
     await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
 

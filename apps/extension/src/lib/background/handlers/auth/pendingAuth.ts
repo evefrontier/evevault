@@ -1,4 +1,4 @@
-import type { DappRequestContext } from '@evevault/shared/types'
+import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import {
   sendToTab,
@@ -55,6 +55,7 @@ export function clearPendingAuth(): void {
 export function sendPendingAuthError(
   pending: PendingAuthAfterUnlock,
   message = UNLOCK_CANCELLED_MESSAGE,
+  code: DappErrorCode = DappErrorCode.VAULT_LOCKED,
 ): void {
   const errorPayload = { message }
   if (pending.type === 'ext') {
@@ -64,6 +65,7 @@ export function sendPendingAuthError(
       sendToTab(pending.target, {
         id,
         type: 'auth_error',
+        code,
         error: errorPayload,
       })
     }
@@ -110,7 +112,7 @@ export function addPendingDappId(
       additionalIds: [],
     }
     startPendingTimeout()
-    sendPendingAuthError(replaced, REPLACED_MESSAGE)
+    sendPendingAuthError(replaced, REPLACED_MESSAGE, DappErrorCode.BUSY)
     return true
   }
   // Deduplicate: only add if not already present
@@ -134,7 +136,8 @@ export function setPendingAuthAfterUnlock(
     pending.type === 'dapp' ? { ...pending, additionalIds: [] } : { ...pending }
   pendingAuthAttempt += 1
   startPendingTimeout()
-  if (replaced) sendPendingAuthError(replaced, REPLACED_MESSAGE)
+  if (replaced)
+    sendPendingAuthError(replaced, REPLACED_MESSAGE, DappErrorCode.BUSY)
   return pendingAuthAttempt
 }
 

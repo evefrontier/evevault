@@ -5,7 +5,12 @@ import {
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import { EVEFRONTIER_SPONSORED_TRANSACTION } from '@evefrontier/wallet-core/wallet-features'
 import { WalletStandardMessageTypes } from '@evevault/shared'
-import { createLogger } from '@evevault/shared/utils'
+import {
+  DappError,
+  DappErrorCode,
+  toDappErrorCode,
+} from '@evevault/shared/types'
+import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type {
   IdentifierRecord,
   StandardConnectMethod,
@@ -85,7 +90,10 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
         !Array.isArray(input.characterIds) ||
         !input.characterIds.every((id) => typeof id === 'number')
       ) {
-        throw new Error('characterIds must be an array of numbers')
+        throw new DappError(
+          DappErrorCode.INVALID_REQUEST,
+          'characterIds must be an array of numbers',
+        )
       }
       return {
         action: input.txAction,
@@ -93,7 +101,8 @@ function toSponsoredMessage(input: SponsoredTransactionInput) {
         characterIds: [...input.characterIds],
       }
     default:
-      throw new Error(
+      throw new DappError(
+        DappErrorCode.INVALID_REQUEST,
         `Unsupported sponsored transaction action: ${(input as { txAction: unknown }).txAction}`,
       )
   }
@@ -326,9 +335,9 @@ export class EveVaultWallet implements Wallet {
             }
           } else {
             fail(
-              new Error(
-                (m.error as { message?: string })?.message ||
-                  'Authentication failed',
+              new DappError(
+                toDappErrorCode(m.code),
+                toErrorMessage(m.error, 'Authentication failed'),
               ),
             )
           }
@@ -339,7 +348,12 @@ export class EveVaultWallet implements Wallet {
       timeoutId = setTimeout(
         () => {
           if (trySettle(state, onMsg)) {
-            fail(new Error('Connection request timed out'))
+            fail(
+              new DappError(
+                DappErrorCode.TIMEOUT,
+                'Connection request timed out',
+              ),
+            )
           }
         },
         silent ? SILENT_CONNECT_TIMEOUT_MS : APPROVAL_TIMEOUT_MS,

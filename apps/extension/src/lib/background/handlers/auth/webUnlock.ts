@@ -1,4 +1,5 @@
 import { storeJwt } from '@evevault/shared'
+import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import type { Browser } from 'wxt/browser'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
@@ -37,6 +38,7 @@ export async function handleWebUnlock(
       sendToTab(tabId, {
         id,
         type: 'auth_error',
+        code: DappErrorCode.VAULT_LOCKED,
         error: errorMessage,
       })
     }

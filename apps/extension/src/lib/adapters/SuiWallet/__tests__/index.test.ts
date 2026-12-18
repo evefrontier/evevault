@@ -4,6 +4,7 @@ import {
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import { EVEFRONTIER_SPONSORED_TRANSACTION } from '@evefrontier/wallet-core/wallet-features'
 import { WalletStandardMessageTypes } from '@evevault/shared'
+import { DappErrorCode } from '@evevault/shared/types'
 import {
   StandardConnect,
   StandardDisconnect,
@@ -148,6 +149,22 @@ describe('EveVaultWallet', () => {
     await expect(promise).rejects.toThrow('Authentication denied')
   })
 
+  it('rejects connect with the code and a plain-text error from the vault', async () => {
+    const wallet = new EveVaultWallet()
+    const promise = wallet.features[StandardConnect].connect()
+
+    dispatchVaultMessage({
+      type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
+      error: 'Unlock the vault first.',
+    })
+
+    await expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.VAULT_LOCKED,
+      message: 'Unlock the vault first.',
+    })
+  })
+
   it('uses a generic connect error message when auth failure omits a message', async () => {
     const wallet = new EveVaultWallet()
     const promise = wallet.features[StandardConnect].connect()
@@ -164,9 +181,10 @@ describe('EveVaultWallet', () => {
     vi.useFakeTimers()
     const wallet = new EveVaultWallet()
     const promise = wallet.features[StandardConnect].connect()
-    const expectation = expect(promise).rejects.toThrow(
-      'Connection request timed out',
-    )
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.TIMEOUT,
+      message: 'Connection request timed out',
+    })
 
     await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
 

@@ -13,10 +13,12 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from '@evevault/shared/telemetry'
-import type { DappRequestContext, JwtResponse } from '@evevault/shared/types'
 import {
+  DappErrorCode,
+  type DappRequestContext,
   isLocalnetChain,
   isZkLoginSuiChain,
+  type JwtResponse,
   KeeperMessageTypes,
 } from '@evevault/shared/types'
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
@@ -87,7 +89,7 @@ type DappAccountMetadata = {
 // `step` is the login step a failed lookup belongs to.
 type DappConnectAccountResult =
   | { ok: true; account: DappAccountMetadata }
-  | { ok: false; error: string; step: LoginStep }
+  | { ok: false; error: string; code: DappErrorCode; step: LoginStep }
 
 type ZkLoginAddressResult = Awaited<ReturnType<typeof getZkLoginAddress>>
 
@@ -131,12 +133,14 @@ export type DappConnectRequest = {
 function sendAuthErrorToTab(
   target: TabDocument,
   id: string,
+  code: DappErrorCode,
   message: string,
   extra?: Record<string, unknown>,
 ): void {
   sendToTab(target, {
     id,
     type: 'auth_error',
+    code,
     error: { message, ...extra },
   })
 }
@@ -146,19 +150,26 @@ function declineSilentConnect(
   target: TabDocument,
   ids: string[],
   dappContext: DappRequestContext,
+  code: DappErrorCode,
   reason: string,
 ): void {
   log.debug('Declined silent connect', { origin: dappContext.origin, reason })
-  sendAuthErrorToTabIds(target, ids, `Silent connect declined: ${reason}.`)
+  sendAuthErrorToTabIds(
+    target,
+    ids,
+    code,
+    `Silent connect declined: ${reason}.`,
+  )
 }
 
 function sendAuthErrorToTabIds(
   target: TabDocument,
   ids: string[],
+  code: DappErrorCode,
   message: string,
 ): void {
   ids.forEach((id) => {
-    sendAuthErrorToTab(target, id, message)
+    sendAuthErrorToTab(target, id, code, message)
   })
 }
 
@@ -209,13 +220,14 @@ async function openVaultForConnect(
     log.warn('Failed to open vault popup window')
     const message = 'Failed to open vault window. Please try again.'
     if (attempt === undefined) {
-      sendAuthErrorToTab(target, id, message)
+      sendAuthErrorToTab(target, id, DappErrorCode.INTERNAL_ERROR, message)
     } else {
       // The pending may have gained or swapped ids and documents while the
       // popup was opening. If a newer attempt replaced it, its requests were
       // already notified.
       const pending = takePendingAttempt(attempt)
-      if (pending) sendPendingAuthError(pending, message)
+      if (pending)
+        sendPendingAuthError(pending, message, DappErrorCode.INTERNAL_ERROR)
     }
   } else if (attempt !== undefined) {
     setPendingAuthWindowId(attempt, windowId)
@@ -223,6 +235,7 @@ async function openVaultForConnect(
     sendAuthErrorToTab(
       target,
       id,
+      DappErrorCode.VAULT_LOCKED,
       'Please set up or unlock the vault in the window we opened, then try again.',
       { vaultOpened: true },
     )
@@ -247,6 +260,7 @@ async function ensureKeeperReady(
       request.target,
       [request.id],
       request.dappContext,
+      DappErrorCode.VAULT_LOCKED,
       hasDeviceData ? 'vault is locked' : 'vault is not set up',
     )
   } else {
@@ -290,6 +304,7 @@ async function syncPublicKeyFromKeeper(
     sendAuthErrorToTab(
       target,
       id,
+      DappErrorCode.VAULT_LOCKED,
       'Failed to sync vault state. Please try unlocking again.',
     )
     return false
@@ -315,6 +330,7 @@ async function resolveLocalnetDappConnectAccount(): Promise<DappConnectAccountRe
     return {
       ok: false,
       error: 'Could not retrieve localnet address',
+      code: DappErrorCode.INTERNAL_ERROR,
       step: 'done',
     }
   }
@@ -330,6 +346,7 @@ async function resolveZkLoginDappConnectAccount(
     return {
       ok: false,
       error: 'Authentication response missing account metadata.',
+      code: DappErrorCode.NOT_LOGGED_IN,
       step: 'token_exchange',
     }
   }
@@ -357,6 +374,7 @@ function parseDappZkLoginAccount(
     return {
       ok: false,
       error: 'Could not resolve wallet account metadata.',
+      code: DappErrorCode.INTERNAL_ERROR,
       step: 'zklogin_address',
     }
   }
@@ -367,6 +385,7 @@ function parseDappZkLoginAccount(
     return {
       ok: false,
       error: 'Could not resolve wallet account metadata.',
+      code: DappErrorCode.INTERNAL_ERROR,
       step: 'zklogin_address',
     }
   }
@@ -398,6 +417,7 @@ async function approveConnect(
   sendAuthErrorToTabIds(
     target,
     ids,
+    busy ? DappErrorCode.BUSY : DappErrorCode.USER_REJECTED,
     busy ? APPROVAL_ALREADY_OPEN_ERROR : 'Connection request was rejected.',
   )
   return false
@@ -423,7 +443,7 @@ async function completeDappConnect({
   const result = await resolveDappConnectAccount(jwt, chain)
   if (!result.ok) {
     if (!silent) recordSignOutcome('connect', 'error')
-    sendAuthErrorToTabIds(target, ids, result.error)
+    sendAuthErrorToTabIds(target, ids, result.code, result.error)
     return result.step
   }
 
@@ -431,7 +451,13 @@ async function completeDappConnect({
   // account lookup, so a disconnect made meanwhile is not undone.
   if (silent) {
     if (!(await hasDappPermission(dappContext.origin, chain))) {
-      declineSilentConnect(target, ids, dappContext, 'site not connected')
+      declineSilentConnect(
+        target,
+        ids,
+        dappContext,
+        DappErrorCode.NOT_CONNECTED,
+        'site not connected',
+      )
       return null
     }
   } else {
@@ -501,6 +527,7 @@ async function ensureNonce(
       sendAuthErrorToTab(
         target,
         id,
+        DappErrorCode.INTERNAL_ERROR,
         'Could not prepare sign-in. Please try again.',
       )
       return null
@@ -511,6 +538,7 @@ async function ensureNonce(
     sendAuthErrorToTab(
       target,
       id,
+      DappErrorCode.INTERNAL_ERROR,
       'Could not prepare sign-in. Please try again.',
     )
     return null
@@ -551,6 +579,7 @@ async function handleOAuthCallback(
     sendAuthErrorToTabIds(
       target,
       ids,
+      cancelled ? DappErrorCode.USER_REJECTED : DappErrorCode.INTERNAL_ERROR,
       (error instanceof Error ? error.message : undefined) ??
         'Sign-in did not complete. Please try again.',
     )
@@ -563,6 +592,7 @@ async function handleOAuthCallback(
     sendAuthErrorToTabIds(
       target,
       ids,
+      DappErrorCode.INTERNAL_ERROR,
       'Invalid OAuth response (state mismatch)',
     )
     return
@@ -576,6 +606,7 @@ async function handleOAuthCallback(
     sendAuthErrorToTabIds(
       target,
       ids,
+      denied ? DappErrorCode.USER_REJECTED : DappErrorCode.INTERNAL_ERROR,
       'Authorization code not found in response.',
     )
     return
@@ -613,6 +644,7 @@ async function handleOAuthCallback(
     sendAuthErrorToTabIds(
       target,
       ids,
+      DappErrorCode.INTERNAL_ERROR,
       toErrorMessage(error, 'Sign-in failed. Please try again.'),
     )
   }
@@ -642,6 +674,7 @@ export async function handleDappLogin(
     sendAuthErrorToTab(
       target,
       id,
+      DappErrorCode.INVALID_REQUEST,
       'Connect requests must come from a valid web page origin.',
     )
     return
@@ -681,6 +714,7 @@ async function prepareVaultForConnect(
     sendAuthErrorToTab(
       target,
       id,
+      DappErrorCode.VAULT_LOCKED,
       'Vault state is inconsistent. Please unlock the vault again.',
     )
     return false
@@ -731,7 +765,13 @@ export async function connectDapp(request: DappConnectRequest): Promise<void> {
   const chain = getCurrentChain()
 
   if (silent && !(await hasDappPermission(dappContext.origin, chain))) {
-    declineSilentConnect(target, [id], dappContext, 'site not connected')
+    declineSilentConnect(
+      target,
+      [id],
+      dappContext,
+      DappErrorCode.NOT_CONNECTED,
+      'site not connected',
+    )
     return
   }
 
@@ -740,7 +780,13 @@ export async function connectDapp(request: DappConnectRequest): Promise<void> {
   if (await checkExistingAuth(request, chain)) return
 
   if (silent) {
-    declineSilentConnect(target, [id], dappContext, 'not signed in')
+    declineSilentConnect(
+      target,
+      [id],
+      dappContext,
+      DappErrorCode.NOT_LOGGED_IN,
+      'not signed in',
+    )
     return
   }
 

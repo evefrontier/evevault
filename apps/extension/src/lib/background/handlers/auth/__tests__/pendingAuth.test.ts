@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   addPendingDappId,
@@ -80,6 +81,7 @@ describe('sendPendingAuthError', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(7), {
       id: 'dapp-id',
       type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendAuthError).not.toHaveBeenCalled()
@@ -97,16 +99,19 @@ describe('sendPendingAuthError', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'primary-id',
       type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'extra-1',
       type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'extra-2',
       type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
   })
@@ -169,11 +174,13 @@ describe('addPendingDappId', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5), {
       id: 'dapp-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5), {
       id: 'extra-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
   })
@@ -199,6 +206,7 @@ describe('addPendingDappId', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5, 'doc-2'), {
       id: 'new-id',
       type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
   })
@@ -312,11 +320,13 @@ describe('setPendingAuthAfterUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(1), {
       id: 'first-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(1), {
       id: 'first-extra',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
   })

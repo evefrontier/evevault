@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { DAPP_PERMISSIONS_STORAGE_KEY } from '@evevault/shared/utils'
 import { SUI_DEVNET_CHAIN, SUI_TESTNET_CHAIN } from '@mysten/wallet-standard'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -266,6 +267,7 @@ describe('dappPermissions', () => {
       } as Browser.runtime.MessageSender),
     ).resolves.toEqual({
       allowed: false,
+      code: DappErrorCode.NOT_CONNECTED,
       context: { origin: 'https://unknown.example' },
       error: 'Connect this site to EVE Vault before requesting a signature.',
     })
@@ -284,6 +286,7 @@ describe('dappPermissions', () => {
       ),
     ).resolves.toEqual({
       allowed: false,
+      code: DappErrorCode.WRONG_NETWORK,
       context: { origin: 'https://app.example' },
       error: 'Connect this site on the selected network before signing.',
     })

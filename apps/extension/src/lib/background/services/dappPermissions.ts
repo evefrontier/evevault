@@ -1,4 +1,4 @@
-import type { DappRequestContext } from '@evevault/shared/types'
+import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import { DAPP_PERMISSIONS_STORAGE_KEY, isRecord } from '@evevault/shared/utils'
 import { SUI_CHAINS, type SuiChain } from '@mysten/wallet-standard'
 import { type Browser, browser } from 'wxt/browser'
@@ -17,7 +17,12 @@ type PermissionStoreUpdate<T> = {
 
 export type DappPermissionResult =
   | { allowed: true; context: DappRequestContext }
-  | { allowed: false; error: string; context?: DappRequestContext }
+  | {
+      allowed: false
+      error: string
+      code: DappErrorCode
+      context?: DappRequestContext
+    }
 
 /** A site the user has connected, as listed in the vault. */
 export type ConnectedSite = DappRequestContext & { chains: SuiChain[] }
@@ -207,6 +212,7 @@ export async function requireDappPermission(
   if (!context) {
     return {
       allowed: false,
+      code: DappErrorCode.INVALID_REQUEST,
       error: 'Signing requests must come from a valid web page origin.',
     }
   }
@@ -216,6 +222,7 @@ export async function requireDappPermission(
     return {
       allowed: false,
       context,
+      code: DappErrorCode.NOT_CONNECTED,
       error: 'Connect this site to EVE Vault before requesting a signature.',
     }
   }
@@ -224,6 +231,7 @@ export async function requireDappPermission(
     return {
       allowed: false,
       context,
+      code: DappErrorCode.WRONG_NETWORK,
       error: 'Connect this site on the selected network before signing.',
     }
   }

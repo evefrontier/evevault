@@ -1,4 +1,5 @@
 import { getJwt, getZkLoginAddress } from '@evevault/shared/auth'
+import { DappErrorCode } from '@evevault/shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { connectDapp, handleDappLogin } from '../dappLogin'
@@ -437,6 +438,7 @@ describe('handleDappLogin', () => {
     expect(mocks.sendPendingAuthError).toHaveBeenCalledWith(
       pending,
       'Failed to open vault window. Please try again.',
+      DappErrorCode.INTERNAL_ERROR,
     )
     expect(browser.tabs.sendMessage).not.toHaveBeenCalled()
   })
@@ -645,6 +647,7 @@ describe('handleDappLogin', () => {
         {
           id: 'connect-id',
           type: 'auth_error',
+          code: DappErrorCode.USER_REJECTED,
           error: { message: 'Connection request was rejected.' },
         },
         { documentId: 'doc-1' },
@@ -663,6 +666,7 @@ describe('handleDappLogin', () => {
         {
           id: 'connect-id',
           type: 'auth_error',
+          code: DappErrorCode.BUSY,
           error: {
             message:
               'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
@@ -755,13 +759,14 @@ describe('handleDappLogin', () => {
       )
     }
 
-    function expectDeclined(reason: string) {
+    function expectDeclined(code: DappErrorCode, reason: string) {
       expect(browser.tabs.sendMessage).toHaveBeenCalledTimes(1)
       expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
         42,
         {
           id: 'silent-id',
           type: 'auth_error',
+          code,
           error: { message: `Silent connect declined: ${reason}.` },
         },
         { documentId: 'doc-1' },
@@ -775,7 +780,7 @@ describe('handleDappLogin', () => {
     it('declines an origin with no stored permission before checking the vault', async () => {
       await connectSilently()
 
-      expectDeclined('site not connected')
+      expectDeclined(DappErrorCode.NOT_CONNECTED, 'site not connected')
       expect(mockCheckKeeperUnlocked).not.toHaveBeenCalled()
     })
 
@@ -784,7 +789,7 @@ describe('handleDappLogin', () => {
 
       await connectSilently()
 
-      expectDeclined('site not connected')
+      expectDeclined(DappErrorCode.NOT_CONNECTED, 'site not connected')
     })
 
     it('declines a permitted origin while the vault is locked without parking it', async () => {
@@ -793,7 +798,7 @@ describe('handleDappLogin', () => {
 
       await connectSilently()
 
-      expectDeclined('vault is locked')
+      expectDeclined(DappErrorCode.VAULT_LOCKED, 'vault is locked')
       expect(mocks.useDeviceStore.setState).not.toHaveBeenCalledWith({
         isLocked: true,
       })
@@ -806,7 +811,7 @@ describe('handleDappLogin', () => {
 
       await connectSilently()
 
-      expectDeclined('vault is not set up')
+      expectDeclined(DappErrorCode.VAULT_LOCKED, 'vault is not set up')
     })
 
     it('declines a permitted origin when there is no session instead of starting OAuth', async () => {
@@ -815,7 +820,7 @@ describe('handleDappLogin', () => {
 
       await connectSilently()
 
-      expectDeclined('not signed in')
+      expectDeclined(DappErrorCode.NOT_LOGGED_IN, 'not signed in')
       expect(mocks.getAuthRequest).not.toHaveBeenCalled()
     })
 
@@ -849,7 +854,7 @@ describe('handleDappLogin', () => {
 
       await connectSilently()
 
-      expectDeclined('site not connected')
+      expectDeclined(DappErrorCode.NOT_CONNECTED, 'site not connected')
       expect(browser.storage.local.set).not.toHaveBeenCalled()
     })
 

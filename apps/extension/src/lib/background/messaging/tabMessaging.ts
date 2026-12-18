@@ -1,4 +1,7 @@
-import type { DappConnectSuccessMessage } from '@evevault/shared/types'
+import type {
+  DappConnectSuccessMessage,
+  DappErrorCode,
+} from '@evevault/shared/types'
 import {
   createLogger,
   hasNoTokenMaterial,
@@ -20,7 +23,12 @@ export type SigningErrorType = (typeof SIGNING_ERROR_TYPES)[number]
 
 /** Bare auth_success used by the web-unlock flow (no chain/address metadata). */
 type WebUnlockSuccessMessage = { type: 'auth_success'; id: string }
-type TabAuthErrorMessage = { type: 'auth_error'; id?: string; error?: unknown }
+type TabAuthErrorMessage = {
+  type: 'auth_error'
+  id?: string
+  error?: unknown
+  code: DappErrorCode
+}
 type SignSuccessMessage = {
   type: 'sign_success'
   id: string
@@ -44,12 +52,16 @@ type SigningErrorMessage = {
   type: SigningErrorType
   id: string
   error?: unknown
+  code: DappErrorCode
 }
-type DisconnectResponseMessage = {
-  type: 'disconnect_success' | 'disconnect_error'
-  id?: string
-  error?: unknown
-}
+type DisconnectResponseMessage =
+  | { type: 'disconnect_success'; id?: string }
+  | {
+      type: 'disconnect_error'
+      id?: string
+      error?: unknown
+      code: DappErrorCode
+    }
 type ChangeEventMessage = {
   __from: 'Eve Vault'
   event: 'change'

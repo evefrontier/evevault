@@ -1,3 +1,4 @@
+import { DappError, DappErrorCode } from '@evevault/shared/types'
 import { fromBase64 } from '@mysten/sui/utils'
 import {
   ReadonlyWalletAccount,
@@ -35,7 +36,10 @@ function getAccountMetadata(message: Record<string, unknown>): AuthToken {
     typeof message.publicKey !== 'string' ||
     !message.publicKey
   ) {
-    throw new Error('Authentication response missing account metadata')
+    throw new DappError(
+      DappErrorCode.INTERNAL_ERROR,
+      'Authentication response missing account metadata',
+    )
   }
 
   return {
@@ -50,7 +54,10 @@ function getAccountMetadata(message: Record<string, unknown>): AuthToken {
  */
 function buildLocalnetAccount(message: Record<string, unknown>) {
   if (!message.address) {
-    throw new Error('Localnet auth_success missing address')
+    throw new DappError(
+      DappErrorCode.INTERNAL_ERROR,
+      'Localnet auth_success missing address',
+    )
   }
 
   return new ReadonlyWalletAccount({
@@ -89,12 +96,18 @@ async function buildZkLoginAccount(
 function decodePublicKey(publicKeyB64: string): Uint8Array {
   const trimmedPublicKey = publicKeyB64.trim()
   if (!trimmedPublicKey) {
-    throw new Error('No public key in auth metadata')
+    throw new DappError(
+      DappErrorCode.INTERNAL_ERROR,
+      'No public key in auth metadata',
+    )
   }
 
   try {
     return fromBase64(trimmedPublicKey)
   } catch {
-    throw new Error('Invalid base64 public key in auth metadata')
+    throw new DappError(
+      DappErrorCode.INTERNAL_ERROR,
+      'Invalid base64 public key in auth metadata',
+    )
   }
 }

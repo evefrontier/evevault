@@ -1,4 +1,5 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
+import { DappErrorCode } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { handleApprovePopup } from '@/lib/background/handlers/walletHandlers'
@@ -439,6 +440,7 @@ describe('handleApprovePopup', () => {
         7,
         {
           type: 'sign_and_execute_transaction_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error:
             'Missing required fields in sign_and_execute transaction result',
           id: 's3',
@@ -560,6 +562,7 @@ describe('handleApprovePopup', () => {
         42,
         {
           type: 'sign_transaction_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error: 'User said no',
           id: 'req-1',
         },
@@ -600,6 +603,7 @@ describe('handleApprovePopup', () => {
         42,
         {
           type: 'sign_personal_message_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error: 'User said no',
           id: 'req-2',
         },
@@ -622,6 +626,7 @@ describe('handleApprovePopup', () => {
         42,
         {
           type: 'sign_personal_message_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error: 'approval object failure',
           id: 'req-structured-error',
         },
@@ -639,6 +644,7 @@ describe('handleApprovePopup', () => {
         42,
         {
           type: 'sign_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error: 'User said no',
           id: 'req-3',
         },
@@ -659,6 +665,7 @@ describe('handleApprovePopup', () => {
         42,
         {
           type: 'sign_and_execute_transaction_error',
+          code: DappErrorCode.INTERNAL_ERROR,
           error: 'User said no',
           id: 'req-4',
         },
@@ -914,6 +921,7 @@ describe('handleApprovePopup', () => {
           7,
           {
             type: 'sign_transaction_error',
+            code: DappErrorCode.USER_REJECTED,
             error: 'The approval window was closed without a response',
             id: 'req-close',
           },
@@ -990,6 +998,7 @@ describe('handleApprovePopup', () => {
           7,
           {
             type: 'sign_and_execute_transaction_error',
+            code: DappErrorCode.OUTCOME_UNKNOWN,
             error:
               'The approval window was closed while the transaction was being submitted. It may still execute; check before retrying.',
             id: 'req-submit',

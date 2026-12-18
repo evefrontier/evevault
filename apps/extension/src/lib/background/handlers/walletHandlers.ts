@@ -1,5 +1,6 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
 import { getStoredChain } from '@evevault/shared/auth'
+import { DappError, DappErrorCode } from '@evevault/shared/types'
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
@@ -25,6 +26,7 @@ import {
 import {
   APPROVAL_WINDOW_CLOSED_ERROR,
   APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR,
+  popupErrorCode,
   waitForApproval,
 } from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
@@ -61,6 +63,7 @@ function sendImmediateSigningError(
   target: TabDocument | undefined,
   action: string,
   messageId: string | undefined,
+  code: DappErrorCode,
   error: string,
 ): void {
   const errorType = getImmediateSigningErrorType(action)
@@ -69,6 +72,7 @@ function sendImmediateSigningError(
 
   sendToTab(target, {
     type: errorType,
+    code,
     error,
     id: messageId,
   })
@@ -98,6 +102,7 @@ function sendApprovalSuccess(
     if (!hasRequired) {
       sendToTab(target, {
         type: 'sign_and_execute_transaction_error',
+        code: DappErrorCode.INTERNAL_ERROR,
         error: 'Missing required fields in sign_and_execute transaction result',
         id: messageId,
       })
@@ -123,6 +128,7 @@ function sendApprovalSuccess(
 // from the action string.
 function sendApprovalError(
   result: Record<string, unknown>,
+  code: DappErrorCode,
   isSignAndExecute: boolean,
   target: TabDocument,
   action: string,
@@ -133,6 +139,7 @@ function sendApprovalError(
     type: isSignAndExecute
       ? 'sign_and_execute_transaction_error'
       : getSignErrorType(action),
+    code,
     error: toErrorMessage(result.error, 'Unknown error occurred'),
     id: messageId,
   })
@@ -164,6 +171,7 @@ async function handleApprovePopup(
         replyTarget,
         action,
         message.id,
+        permission.code,
         permission.error,
       )
       sendResponse({
@@ -175,20 +183,26 @@ async function handleApprovePopup(
     }
 
     if (!replyTarget) {
-      throw new Error('Signing requests must come from an identifiable page.')
+      throw new DappError(
+        DappErrorCode.INVALID_REQUEST,
+        'Signing requests must come from an identifiable page.',
+      )
     }
 
     // One approval at a time, so a second request can't replace the one the
     // user is looking at.
     if (!(await beginApproval())) {
-      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
+      throw new DappError(DappErrorCode.BUSY, APPROVAL_ALREADY_OPEN_ERROR)
     }
     claimed = true
 
     const windowId = await openPopupWindow(action)
 
     if (!windowId) {
-      throw new Error('Failed to open approval popup')
+      throw new DappError(
+        DappErrorCode.INTERNAL_ERROR,
+        'Failed to open approval popup',
+      )
     }
 
     const requestId = crypto.randomUUID()
@@ -224,6 +238,7 @@ async function handleApprovePopup(
         } else {
           sendApprovalError(
             result,
+            popupErrorCode(result),
             isSignAndExecute,
             replyTarget,
             action,
@@ -248,6 +263,9 @@ async function handleApprovePopup(
               ? APPROVAL_WINDOW_CLOSED_WHILE_SUBMITTING_ERROR
               : APPROVAL_WINDOW_CLOSED_ERROR,
           },
+          submitting
+            ? DappErrorCode.OUTCOME_UNKNOWN
+            : DappErrorCode.USER_REJECTED,
           isSignAndExecute,
           replyTarget,
           action,
@@ -270,6 +288,7 @@ async function handleApprovePopup(
       senderDocument(sender),
       action,
       message.id,
+      error instanceof DappError ? error.code : DappErrorCode.INTERNAL_ERROR,
       errorMessage,
     )
     sendResponse({
