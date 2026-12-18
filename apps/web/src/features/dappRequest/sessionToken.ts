@@ -1,18 +1,17 @@
+import { DAPP_SESSION_KEY_STORAGE_KEY } from '@evevault/shared/utils'
 import { fromBase64, toBase64 } from '@mysten/sui/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import { createJwtSession } from '@mysten/window-wallet-core'
-
-const SESSION_KEY_STORAGE_KEY = 'evevault:dapp-session-key'
 
 // A random key made once per browser. It signs the session tokens sent to
 // connected sites; the stored permission, not the token, decides what a site
 // may ask for.
 function getSessionKey(): Uint8Array {
-  const stored = localStorage.getItem(SESSION_KEY_STORAGE_KEY)
+  const stored = localStorage.getItem(DAPP_SESSION_KEY_STORAGE_KEY)
   if (stored) return fromBase64(stored)
 
   const key = crypto.getRandomValues(new Uint8Array(32))
-  localStorage.setItem(SESSION_KEY_STORAGE_KEY, toBase64(key))
+  localStorage.setItem(DAPP_SESSION_KEY_STORAGE_KEY, toBase64(key))
   return key
 }
 

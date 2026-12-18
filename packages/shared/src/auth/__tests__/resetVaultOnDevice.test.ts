@@ -214,6 +214,25 @@ describe('resetVaultOnDevice', () => {
     expect(authCleanup.cleanupOidcStorage).toHaveBeenCalledOnce()
   })
 
+  it('forgets connected dApps and their session token key when isWeb()', async () => {
+    vi.mocked(env.isWeb).mockReturnValue(true)
+    vi.mocked(env.isExtension).mockReturnValue(false)
+
+    const removeItem = vi.fn()
+    Object.defineProperty(global, 'window', {
+      value: {
+        localStorage: { removeItem },
+        sessionStorage: { removeItem: vi.fn() },
+      },
+      writable: true,
+    })
+
+    await resetVaultOnDevice()
+
+    expect(removeItem).toHaveBeenCalledWith('dappPermissions')
+    expect(removeItem).toHaveBeenCalledWith('evevault:dapp-session-key')
+  })
+
   it('calls cleanupExtensionStorage when isExtension()', async () => {
     vi.mocked(env.isWeb).mockReturnValue(false)
     vi.mocked(env.isExtension).mockReturnValue(true)
