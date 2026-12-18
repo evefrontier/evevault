@@ -268,7 +268,8 @@ describe('authStore.initialize() (extension path)', () => {
         expect.anything(),
       )
       expect(h.mockRemoveUser).not.toHaveBeenCalled()
-      const restored = h.mockStoreUser.mock.calls.at(-1)?.[0] as User
+      const storeCalls = h.mockStoreUser.mock.calls
+      const restored = storeCalls[storeCalls.length - 1]?.[0] as User
       expect(restored.refresh_token).toBe('rotated-refresh-token')
       expect(restored.id_token).not.toBe(refreshedUser.id_token)
       expect(useAuthStore.getState().user).toBeNull()

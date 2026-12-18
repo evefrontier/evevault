@@ -58,7 +58,9 @@ export type AuthStoreMockHandles = {
 //   vi.mock("#/auth/authConfig", () => makeAuthConfigMock(h));
 // The lazy `() =>` wrapper in vi.mock() ensures these run after imports resolve.
 
-export function makeAuthConfigMock(h: AuthStoreMockHandles) {
+export function makeAuthConfigMock(
+  h: AuthStoreMockHandles,
+): Record<string, unknown> {
   return {
     getUserManager: vi.fn(() => ({
       getUser: (...args: unknown[]) => h.mockGetUser(...args),
@@ -104,7 +106,7 @@ export type GetZkLoginAddressMockOptions = { includeGetZkLogin?: boolean }
 export function makeGetZkLoginAddressMock(
   h: AuthStoreMockHandles,
   opts: GetZkLoginAddressMockOptions = {},
-) {
+): Record<string, unknown> {
   return {
     clearZkLoginAddressCache: (...args: unknown[]) =>
       h.mockClearZkLoginAddressCache(...args),
@@ -124,7 +126,7 @@ export type VaultServiceMockOptions = { includeEphKey?: boolean }
 export function makeVaultServiceMock(
   h: AuthStoreMockHandles,
   opts: VaultServiceMockOptions = {},
-) {
+): Record<string, unknown> {
   return {
     zkProofService: {
       clear: (...args: unknown[]) => h.mockZkProofClear(...args),
@@ -168,7 +170,9 @@ export function makeTenantStoreMock(h: AuthStoreMockHandles) {
 }
 
 /** Mocks `#/utils` barrel — isExtension, isWeb, isBrowser, createLogger, performFullCleanup. */
-export function makeUtilsMock(h: AuthStoreMockHandles) {
+export function makeUtilsMock(
+  h: AuthStoreMockHandles,
+): Record<string, unknown> {
   return {
     createLogger: () => ({
       debug: vi.fn(),
@@ -194,7 +198,7 @@ export function makeEnvironmentMock(h: AuthStoreMockHandles) {
 }
 
 /** Mocks `#/utils/logger` sub-module (used by initialize tests). */
-export function makeLoggerMock() {
+export function makeLoggerMock(): Record<string, unknown> {
   return {
     createLogger: () => ({
       debug: vi.fn(),
@@ -229,7 +233,7 @@ export function makeVerifyJwtMock(h: AuthStoreMockHandles) {
   }
 }
 
-export function makeAdaptersMock() {
+export function makeAdaptersMock(): Record<string, unknown> {
   return {
     localStorageAdapter: {
       getItem: vi.fn().mockResolvedValue(null),

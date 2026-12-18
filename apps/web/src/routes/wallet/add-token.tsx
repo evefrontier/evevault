@@ -10,6 +10,10 @@ function AddTokenPage() {
     navigate({ to: '/wallet' })
   }
 
+  if (!user) {
+    return null
+  }
+
   return (
     <AddTokenScreen
       user={user}

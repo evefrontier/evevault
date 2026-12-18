@@ -120,7 +120,11 @@ export const Layout: React.FC<LayoutProps> = ({
           {/* Scrollable content */}
           <main
             className="flex-1 overflow-y-auto w-full max-w-4xl mx-auto"
-            style={paddingStyle}
+            style={{
+              ...paddingStyle,
+              // Set by a fixed bottom banner, e.g. the web app's install banner.
+              paddingBottom: `calc(${paddingStyle.paddingBottom}px + var(--bottom-banner-height, 0px))`,
+            }}
           >
             {children}
           </main>

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@evevault/shared/logger": ["../../packages/shared/src/utils/logger.ts"],
+      "@evevault/shared": ["../../packages/shared/src"],
+      "@evevault/shared/*": ["../../packages/shared/src/*"],
+      "#/*": ["../../packages/shared/src/*"]
+    }
+  }
+}

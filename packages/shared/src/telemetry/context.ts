@@ -34,7 +34,7 @@ export function getTelemetryVersion(): string {
 /** `web`, `ext-<browser>` or `ext`. */
 export function getTelemetrySurface(): TelemetrySurface {
   if (isWeb()) return 'web'
-  const browserName = import.meta.env?.BROWSER
+  const browserName: string | undefined = import.meta.env?.BROWSER
   return browserName === 'chrome' || browserName === 'firefox'
     ? `ext-${browserName}`
     : 'ext'

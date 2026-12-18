@@ -18,7 +18,7 @@ const setStore = (isLocked: boolean) =>
   vi
     .mocked(useDeviceStore)
     .mockImplementation((selector) =>
-      (selector as (s: StoreSlice) => unknown)({ isLocked, lock }),
+      (selector as unknown as (s: StoreSlice) => unknown)({ isLocked, lock }),
     )
 
 describe('useVaultAutoLock', () => {
