@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as CallbackRouteImport } from "./routes/callback"
+import { Route as DappRequestRouteImport } from "./routes/dapp-request"
 import { Route as NotFoundRouteImport } from "./routes/not-found"
 import { Route as WalletRouteRouteImport } from "./routes/wallet/route"
 import { Route as WalletIndexRouteImport } from "./routes/wallet/index"
@@ -27,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const CallbackRoute = CallbackRouteImport.update({
   id: "/callback",
   path: "/callback",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DappRequestRoute = DappRequestRouteImport.update({
+  id: "/dapp-request",
+  path: "/dapp-request",
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotFoundRoute = NotFoundRouteImport.update({
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/wallet": typeof WalletRouteRouteWithChildren
   "/callback": typeof CallbackRoute
+  "/dapp-request": typeof DappRequestRoute
   "/not-found": typeof NotFoundRoute
   "/wallet/add-token": typeof WalletAddTokenRoute
   "/wallet/address-aliases": typeof WalletAddressAliasesRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/callback": typeof CallbackRoute
+  "/dapp-request": typeof DappRequestRoute
   "/not-found": typeof NotFoundRoute
   "/wallet/add-token": typeof WalletAddTokenRoute
   "/wallet/address-aliases": typeof WalletAddressAliasesRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   "/": typeof IndexRoute
   "/wallet": typeof WalletRouteRouteWithChildren
   "/callback": typeof CallbackRoute
+  "/dapp-request": typeof DappRequestRoute
   "/not-found": typeof NotFoundRoute
   "/wallet/add-token": typeof WalletAddTokenRoute
   "/wallet/address-aliases": typeof WalletAddressAliasesRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | "/"
     | "/wallet"
     | "/callback"
+    | "/dapp-request"
     | "/not-found"
     | "/wallet/add-token"
     | "/wallet/address-aliases"
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/callback"
+    | "/dapp-request"
     | "/not-found"
     | "/wallet/add-token"
     | "/wallet/address-aliases"
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | "/"
     | "/wallet"
     | "/callback"
+    | "/dapp-request"
     | "/not-found"
     | "/wallet/add-token"
     | "/wallet/address-aliases"
@@ -137,6 +149,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   WalletRouteRoute: typeof WalletRouteRouteWithChildren
   CallbackRoute: typeof CallbackRoute
+  DappRequestRoute: typeof DappRequestRoute
   NotFoundRoute: typeof NotFoundRoute
 }
 
@@ -154,6 +167,13 @@ declare module "@tanstack/react-router" {
       path: "/callback"
       fullPath: "/callback"
       preLoaderRoute: typeof CallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/dapp-request": {
+      id: "/dapp-request"
+      path: "/dapp-request"
+      fullPath: "/dapp-request"
+      preLoaderRoute: typeof DappRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/not-found": {
@@ -232,6 +252,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WalletRouteRoute: WalletRouteRouteWithChildren,
   CallbackRoute: CallbackRoute,
+  DappRequestRoute: DappRequestRoute,
   NotFoundRoute: NotFoundRoute,
 }
 export const routeTree = rootRouteImport

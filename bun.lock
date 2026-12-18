@@ -59,6 +59,7 @@
       "version": "0.2.1",
       "dependencies": {
         "@evevault/shared": "workspace:*",
+        "@mysten/window-wallet-core": "0.4.1",
         "@tanstack/react-query": "^5.102.8",
         "@tanstack/react-router": "^1.170.36",
         "jose": "6.0.12",
@@ -594,6 +595,8 @@
     "@mysten/wallet-standard": ["@mysten/wallet-standard@0.22.4", "", { "dependencies": { "@wallet-standard/core": "1.1.2" }, "peerDependencies": { "@mysten/sui": "^3.0.0" } }, "sha512-NWRMIkcISbhQfi+LKxLpqy2d99De9uoKBWuJ/BunN69Rl3OqQsGBSb/k7ZJP8SWlNclD6YFIjN1l3M6jVYscQA=="],
 
     "@mysten/webcrypto-signer": ["@mysten/webcrypto-signer@0.3.4", "", { "dependencies": { "@noble/curves": "^2.3.0" }, "peerDependencies": { "@mysten/sui": "^3.0.0" } }, "sha512-W4t/AyDLVuviQ/cK54YB6v3Grm8E+ZYhMW0Mb7f6d9EqNQgf0lBUO9xz4SmRCGsNWYif4OfK2aSndDqzoJUkBg=="],
+
+    "@mysten/window-wallet-core": ["@mysten/window-wallet-core@0.4.1", "", { "dependencies": { "@mysten/utils": "^0.4.2", "jose": "^6.2.9", "valibot": "^1.4.2" } }, "sha512-0593Dt8q0VWXZBcRziksedxXncuFO7NCRZhxwDAnMGSpghZLeRw3qA2zX5eE8QQ1g+SR87X7Z8tu5TVzzw73Mw=="],
 
     "@napi-rs/lzma-linux-x64-gnu": ["@napi-rs/lzma-linux-x64-gnu@1.5.1", "", { "os": "linux", "cpu": "x64" }, "sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ=="],
 
@@ -2254,6 +2257,8 @@
     "@manypkg/get-packages/@changesets/types": ["@changesets/types@4.1.0", "", {}, "sha512-LDQvVDv5Kb50ny2s25Fhm3d9QSZimsoUGBsUioj6MC3qbMUCuC8GPIvk/M6IvXx3lYhAs0lwWUQLb+VIEUCECw=="],
 
     "@manypkg/get-packages/fs-extra": ["fs-extra@8.1.0", "", { "dependencies": { "graceful-fs": "^4.2.0", "jsonfile": "^4.0.0", "universalify": "^0.1.0" } }, "sha512-yhlQgA6mnOJUKOsRUFsgJdQCvkKhcz8tlZG5HBQfReYZy46OwLcY+Zia0mtdHsOo9y/hP+CxMN0TU9QxoOtG4g=="],
+
+    "@mysten/window-wallet-core/jose": ["jose@6.3.1", "", {}, "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="],
 
     "@pnpm/network.ca-file/graceful-fs": ["graceful-fs@4.2.10", "", {}, "sha512-9ByhssR2fPVsNZj478qUUbKfmL0+t5BDVyjShtyZZLiK7ZDAArFFfopyOTj0M05wE2tJPisA4iTnnXl2YoPvOA=="],
 

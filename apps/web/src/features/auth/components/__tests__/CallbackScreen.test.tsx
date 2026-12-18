@@ -71,7 +71,11 @@ describe('CallbackScreen login telemetry', () => {
     window.history.replaceState({}, '', '/callback?code=abc&state=s')
     mocks.signinRedirectCallback.mockResolvedValue(user)
     mocks.verifyIdTokenForTenant.mockResolvedValue({})
-    mocks.getZkLoginAddress.mockResolvedValue({ salt: 's', address: '0xzk' })
+    mocks.getZkLoginAddress.mockResolvedValue({
+      salt: 's',
+      address: '0xzk',
+      publicKey: 'zk-public-key',
+    })
     mocks.storeUser.mockResolvedValue(undefined)
   })
 
@@ -90,6 +94,21 @@ describe('CallbackScreen login telemetry', () => {
     expect(mocks.navigate).toHaveBeenCalledWith({ to: '/wallet' })
     expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('evevault:web-login-started-at')).toBeNull()
+  })
+
+  it('keeps the zkLogin address and public key on the stored user, not the salt', async () => {
+    render(<CallbackScreen />)
+
+    await waitFor(() => expect(mocks.storeUser).toHaveBeenCalled())
+    expect(mocks.storeUser.mock.calls[0][0].profile).toEqual({
+      sub: 'user-1',
+      sui_address: '0xzk',
+      sui_public_key: 'zk-public-key',
+    })
+    expect(mocks.setUser.mock.calls[0][0].profile).toMatchObject({
+      sui_public_key: 'zk-public-key',
+      salt: 's',
+    })
   })
 
   it('records access_denied from the identity provider as a cancel', async () => {
