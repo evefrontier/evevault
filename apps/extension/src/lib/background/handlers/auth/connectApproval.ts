@@ -29,14 +29,23 @@ export type PendingConnect = {
   dapp: DappRequestContext
 }
 
-/** 'busy' means another approval popup is open, so the user was not asked. */
-export type ConnectAnswer = 'approved' | 'rejected' | 'busy'
+/**
+ * - `rejected`: the user rejected, or closed the popup without answering
+ * - `busy`: another approval popup is open, so the user was not asked
+ * - `failed`: the popup could not be shown, so the user was not asked
+ * - `timeout`: the user did not answer in time
+ */
+export type ConnectAnswer =
+  | 'approved'
+  | 'rejected'
+  | 'busy'
+  | 'failed'
+  | 'timeout'
 
 // One open approval per origin and chain; repeat requests share its answer.
 const openApprovals = new Map<string, Promise<ConnectAnswer>>()
 
-// Opens the connect popup and resolves with the user's answer. Closing the
-// popup, a timeout, or a popup that fails to open all count as a refusal.
+// Opens the connect popup and resolves with the user's answer.
 async function openConnectApproval(
   dapp: DappRequestContext,
   chain: SuiChain,
@@ -51,7 +60,7 @@ async function openConnectApproval(
   }
   if (!windowId) {
     log.warn('Failed to open connect approval popup')
-    return 'rejected'
+    return 'failed'
   }
 
   const requestId = crypto.randomUUID()
@@ -75,7 +84,8 @@ async function openConnectApproval(
         )
         return true
       },
-      onAbandoned: () => resolve('rejected'),
+      onAbandoned: (reason) =>
+        resolve(reason === 'timeout' ? 'timeout' : 'rejected'),
     })
   })
 }
@@ -95,7 +105,7 @@ export function requestConnectApproval(
   const approval = openConnectApproval(dapp, chain)
     .catch((error) => {
       log.error('Connect approval failed', error)
-      return 'rejected' as const
+      return 'failed' as const
     })
     .finally(() => {
       openApprovals.delete(key)

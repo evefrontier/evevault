@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { logger } = vi.hoisted(() => ({
@@ -36,11 +37,16 @@ afterEach(() => {
 
 describe('sendToTab', () => {
   it('delivers a safe message to the target tab', () => {
-    sendToTab(42, { type: 'auth_error', id: 'msg-1' })
+    sendToTab(42, {
+      type: 'auth_error',
+      id: 'msg-1',
+      code: DappErrorCode.INTERNAL_ERROR,
+    })
 
     expect(browser.tabs.sendMessage).toHaveBeenCalledWith(42, {
       type: 'auth_error',
       id: 'msg-1',
+      code: DappErrorCode.INTERNAL_ERROR,
     })
   })
 
@@ -61,12 +67,13 @@ describe('sendToTab', () => {
       {
         type: 'auth_error',
         id: 'msg-1',
+        code: DappErrorCode.INTERNAL_ERROR,
       },
     )
 
     expect(browser.tabs.sendMessage).toHaveBeenCalledWith(
       42,
-      { type: 'auth_error', id: 'msg-1' },
+      { type: 'auth_error', id: 'msg-1', code: DappErrorCode.INTERNAL_ERROR },
       { documentId: 'doc-1' },
     )
   })
@@ -79,6 +86,7 @@ describe('sendToTab', () => {
       {
         type: 'auth_error',
         id: 'err-msg',
+        code: DappErrorCode.INTERNAL_ERROR,
       },
     )
     await Promise.resolve()
@@ -92,7 +100,11 @@ describe('sendToTab', () => {
   it('logs an error when browser.tabs.sendMessage rejects', async () => {
     installBrowserMock(true)
 
-    sendToTab(7, { type: 'auth_error', id: 'err-msg' })
+    sendToTab(7, {
+      type: 'auth_error',
+      id: 'err-msg',
+      code: DappErrorCode.INTERNAL_ERROR,
+    })
 
     // The rejection is caught internally; wait for the microtask queue.
     await Promise.resolve()

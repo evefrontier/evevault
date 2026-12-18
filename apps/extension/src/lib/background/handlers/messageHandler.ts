@@ -3,10 +3,14 @@ import {
   recordObservation,
   TELEMETRY_RECORD_MESSAGE,
 } from '@evevault/shared/telemetry'
+import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger, redactSensitive } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { ConnectedSitesMessageTypes } from '@/features/wallet/connectedSites'
-import { sendToTab } from '@/lib/background/messaging/tabMessaging'
+import {
+  senderDocument,
+  sendToTab,
+} from '@/lib/background/messaging/tabMessaging'
 import { isDappSender, isExtensionSender } from '@/lib/background/senderGuard'
 import { revokeDappPermission } from '@/lib/background/services/dappPermissions'
 import type {
@@ -61,11 +65,14 @@ type MessageRoute = {
   access: RouteAccess
   handle: RouteHandler
 }
-type DisconnectResponseMessage = {
-  id?: string
-  type: 'disconnect_success' | 'disconnect_error'
-  error?: unknown
-}
+type DisconnectResponseMessage =
+  | { id?: string; type: 'disconnect_success' }
+  | {
+      id?: string
+      type: 'disconnect_error'
+      error: { message: string }
+      code: DappErrorCode
+    }
 
 /**
  * Builds the normalized lookup key used by MESSAGE_ROUTES for fields that can
@@ -161,6 +168,7 @@ async function handleDappDisconnect(
   sendDisconnectResponse(sender, sendResponse, {
     id: message.id,
     type: 'disconnect_error',
+    code: DappErrorCode.INVALID_REQUEST,
     error: { message: result.error },
   })
 }
@@ -198,7 +206,23 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
   [routeKey('type', 'connect')]: {
     access: 'dapp',
     handle: (m, s, sr, tabId) =>
-      runOutOfBandRoute('handleDappLogin', handleDappLogin(m, s, sr, tabId)),
+      runOutOfBandRoute(
+        'handleDappLogin',
+        handleDappLogin(m, s, sr, tabId),
+        () => {
+          // Settles the page's connect instead of leaving it to time out. The
+          // error's own text stays in the log, away from the page.
+          const target = senderDocument(s)
+          if (target && typeof m.id === 'string') {
+            sendToTab(target, {
+              id: m.id,
+              type: 'auth_error',
+              code: DappErrorCode.INTERNAL_ERROR,
+              error: { message: 'Connection failed. Please try again.' },
+            })
+          }
+        },
+      ),
   },
   [routeKey('type', WalletStandardMessageTypes.DISCONNECT)]: {
     access: 'dapp',
@@ -206,11 +230,13 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
       runAsyncRoute(
         'handleDappDisconnect',
         handleDappDisconnect(m, s, sr),
-        (error) =>
+        // The error's own text stays in the log, away from the page.
+        () =>
           sendDisconnectResponse(s, sr, {
             id: m.id,
             type: 'disconnect_error',
-            error: { message: getErrorMessage(error) },
+            code: DappErrorCode.INTERNAL_ERROR,
+            error: { message: 'Disconnect failed. Please try again.' },
           }),
       ),
   },

@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import type { MessageWithId } from '@/lib/background/types'
@@ -14,12 +15,15 @@ import { handleWebUnlock } from './auth/webUnlock'
 
 const log = createLogger()
 
+// Sent instead of the error's own text, which stays in the log.
+const RESUME_FAILED_MESSAGE = 'Sign-in failed. Please try again.'
+
 if (browser?.windows?.onRemoved) {
   browser.windows.onRemoved.addListener((removedWindowId) => {
     const pending = getPending()
     if (pending?.windowId === removedWindowId) {
       clearPendingAuth()
-      sendPendingAuthError(pending)
+      sendPendingAuthError(pending, DappErrorCode.USER_REJECTED)
     }
   })
 }
@@ -48,11 +52,21 @@ export function checkPendingAuthAfterUnlock(): void {
       () => {},
     ).catch((error) => {
       log.error('Failed to resume extension login after unlock', error)
+      sendPendingAuthError(
+        pending,
+        DappErrorCode.INTERNAL_ERROR,
+        RESUME_FAILED_MESSAGE,
+      )
     })
   } else {
     // Replies go only to the document captured when the connect was made.
     connectDapp(pending).catch((error) => {
       log.error('Failed to resume dapp login after unlock', error)
+      sendPendingAuthError(
+        pending,
+        DappErrorCode.INTERNAL_ERROR,
+        RESUME_FAILED_MESSAGE,
+      )
     })
   }
 }

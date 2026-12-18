@@ -3,6 +3,7 @@ import {
   fetchUnsignedSponsoredTransaction,
   SponsoredTransactionActions,
   type SponsoredTransactionApiContext,
+  SponsoredTransactionError,
   type SponsoredTransactionInput,
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import {
@@ -26,7 +27,8 @@ import {
   recordCount,
   recordDuration,
 } from '@evevault/shared/telemetry'
-import { createLogger } from '@evevault/shared/utils'
+import { DappError, DappErrorCode } from '@evevault/shared/types'
+import { createLogger, isRecord } from '@evevault/shared/utils'
 import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
 import {
@@ -46,7 +48,11 @@ import {
   releaseApproval,
   setPendingAction,
 } from './approvalStorage'
-import { APPROVAL_WINDOW_CLOSED_ERROR, waitForApproval } from './approvalWait'
+import {
+  APPROVAL_WINDOW_CLOSED_ERROR,
+  popupErrorCode,
+  waitForApproval,
+} from './approvalWait'
 import { requireSigningPermission } from './signingPermissions'
 
 const log = createLogger()
@@ -59,6 +65,57 @@ const WORLD_PACKAGE_LOOKUP_FAILED_ERROR =
 // Sent to the dApp when wallet-core has no world packages for the tenant.
 const UNVERIFIABLE_TENANT_ERROR =
   'Sponsored transactions are not available on this server yet: the transaction cannot be verified'
+
+// The code for a gateway refusal: 401/403 means the session is no longer
+// valid, 429 asks the dApp to retry later, and another 4xx refuses the dApp's
+// request. A 408 is not a refusal: the request may have run.
+function gatewayRefusalCode(httpStatus?: number): DappErrorCode | null {
+  if (httpStatus === 401 || httpStatus === 403) {
+    return DappErrorCode.NOT_LOGGED_IN
+  }
+  if (httpStatus === 429) return DappErrorCode.BUSY
+  if (httpStatus === 408) return null
+  if (httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500) {
+    return DappErrorCode.INVALID_REQUEST
+  }
+  return null
+}
+
+// The code for a sponsored request that failed before anything was submitted.
+// wallet-core's refusals of the dApp's input or of the transaction it builds
+// are the dApp's request.
+function sponsoredErrorCode(error: unknown): DappErrorCode {
+  if (error instanceof DappError) return error.code
+  if (error instanceof SponsoredTransactionError) {
+    if (
+      error.code === 'invalid_input' ||
+      error.code === 'verification_failed'
+    ) {
+      return DappErrorCode.INVALID_REQUEST
+    }
+    if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
+    return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
+  }
+  return DappErrorCode.INTERNAL_ERROR
+}
+
+// The code for a failed execute. Once the signed transaction is sent it may
+// have run, unless the gateway refused it or reported how it ran.
+function executeErrorCode(error: unknown): DappErrorCode {
+  if (
+    error instanceof SponsoredTransactionError &&
+    error.code === 'execute_failed'
+  ) {
+    const refusal = gatewayRefusalCode(error.httpStatus)
+    if (refusal) return refusal
+    const ran =
+      isRecord(error.raw) &&
+      typeof error.raw.executionStatus === 'string' &&
+      error.raw.executionStatus !== ''
+    if (ran) return DappErrorCode.INTERNAL_ERROR
+  }
+  return DappErrorCode.OUTCOME_UNKNOWN
+}
 
 // wallet-core pins world packages from its testnet MVR cache for every
 // tenant, so their upgrades are looked up on testnet whatever the account's
@@ -153,7 +210,10 @@ function toSponsoredInput({
   ) {
     return { txAction: action, manifestId, characterIds }
   }
-  throw new Error(`Invalid sponsored transaction request: ${action}`)
+  throw new DappError(
+    DappErrorCode.INVALID_REQUEST,
+    `Invalid sponsored transaction request: ${action}`,
+  )
 }
 
 // The request fields shown in the approval popup.
@@ -191,11 +251,14 @@ async function resolveExpectedSender(
   tenant: string,
 ): Promise<string> {
   if (getTenantWorldPackageIds(tenant as TenantId).length === 0) {
-    throw new Error(UNVERIFIABLE_TENANT_ERROR)
+    throw new DappError(DappErrorCode.UNSUPPORTED, UNVERIFIABLE_TENANT_ERROR)
   }
   const address = (await getUserForNetwork(chain))?.profile.sui_address
   if (typeof address !== 'string' || !address) {
-    throw new Error('Could not resolve the account to verify the transaction')
+    throw new DappError(
+      DappErrorCode.NOT_LOGGED_IN,
+      'Could not resolve the account to verify the transaction',
+    )
   }
   return address
 }
@@ -217,11 +280,13 @@ type ExecuteSponsoredTxOptions = {
 function sendSponsoredError(
   target: TabDocument | undefined,
   messageId: string | undefined,
+  code: DappErrorCode,
   error: string,
 ): void {
   if (target && messageId) {
     sendToTab(target, {
       type: 'sign_sponsored_transaction_error',
+      code,
       error,
       id: messageId,
     })
@@ -274,6 +339,7 @@ async function executeSponsoredTx({
     sendSponsoredError(
       target,
       messageId,
+      executeErrorCode(err),
       err instanceof Error ? err.message : 'Unknown error occurred',
     )
   }
@@ -291,7 +357,10 @@ async function handleSponsoredTransaction(
   let claimed = false
   try {
     if (!replyTarget) {
-      throw new Error('Signing requests must come from an identifiable page.')
+      throw new DappError(
+        DappErrorCode.INVALID_REQUEST,
+        'Signing requests must come from an identifiable page.',
+      )
     }
 
     const chain = await getStoredChain()
@@ -301,6 +370,7 @@ async function handleSponsoredTransaction(
       sendSponsoredError(
         replyTarget,
         message.id,
+        DappErrorCode.NOT_LOGGED_IN,
         'No valid JWT found. Please re-authenticate.',
       )
       return true
@@ -309,7 +379,12 @@ async function handleSponsoredTransaction(
     const permission = await requireSigningPermission(sender, chain)
     if (!permission.allowed) {
       recordSignOutcome('sign_sponsored_tx', 'no_permission')
-      sendSponsoredError(replyTarget, message.id, permission.error)
+      sendSponsoredError(
+        replyTarget,
+        message.id,
+        permission.code,
+        permission.error,
+      )
       return true
     }
 
@@ -335,7 +410,10 @@ async function handleSponsoredTransaction(
         error.message.includes('which is not a world package')
       ) {
         log.warn('Refused unverified world package', { error: error.message })
-        throw new Error(WORLD_PACKAGE_LOOKUP_FAILED_ERROR)
+        throw new DappError(
+          DappErrorCode.INTERNAL_ERROR,
+          WORLD_PACKAGE_LOOKUP_FAILED_ERROR,
+        )
       }
       throw error
     })
@@ -343,7 +421,7 @@ async function handleSponsoredTransaction(
     // One approval at a time, so a second request can't replace the one the
     // user is looking at.
     if (!(await beginApproval())) {
-      throw new Error(APPROVAL_ALREADY_OPEN_ERROR)
+      throw new DappError(DappErrorCode.BUSY, APPROVAL_ALREADY_OPEN_ERROR)
     }
     claimed = true
 
@@ -352,7 +430,10 @@ async function handleSponsoredTransaction(
     const windowId = await openPopupWindow(actionType)
 
     if (!windowId) {
-      throw new Error('Failed to open sponsored transaction popup')
+      throw new DappError(
+        DappErrorCode.INTERNAL_ERROR,
+        'Failed to open sponsored transaction popup',
+      )
     }
 
     const requestId = crypto.randomUUID()
@@ -404,10 +485,12 @@ async function handleSponsoredTransaction(
             target: replyTarget,
             messageId: message.id,
           })
-        } else if (result.status === 'error' || result.status === 'rejected') {
+        } else {
+          // Any other result, including a signed one missing its fields.
           sendSponsoredError(
             replyTarget,
             message.id,
+            popupErrorCode(result),
             result.error ?? 'Transaction rejected or failed',
           )
         }
@@ -420,6 +503,7 @@ async function handleSponsoredTransaction(
           sendSponsoredError(
             replyTarget,
             message.id,
+            DappErrorCode.USER_REJECTED,
             APPROVAL_WINDOW_CLOSED_ERROR,
           )
           log.info('Sponsored approval window closed without an answer')
@@ -437,6 +521,7 @@ async function handleSponsoredTransaction(
     sendSponsoredError(
       replyTarget,
       message.id,
+      sponsoredErrorCode(error),
       error instanceof Error ? error.message : 'Unknown error occurred',
     )
     return true

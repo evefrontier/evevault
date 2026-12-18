@@ -4,6 +4,7 @@ import {
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import { EVEFRONTIER_SPONSORED_TRANSACTION } from '@evefrontier/wallet-core/wallet-features'
 import { WalletStandardMessageTypes } from '@evevault/shared'
+import { DappErrorCode } from '@evevault/shared/types'
 import {
   StandardConnect,
   StandardDisconnect,
@@ -148,6 +149,22 @@ describe('EveVaultWallet', () => {
     await expect(promise).rejects.toThrow('Authentication denied')
   })
 
+  it('rejects connect with the code and a plain-text error from the vault', async () => {
+    const wallet = new EveVaultWallet()
+    const promise = wallet.features[StandardConnect].connect()
+
+    dispatchVaultMessage({
+      type: 'auth_error',
+      code: DappErrorCode.VAULT_LOCKED,
+      error: 'Unlock the vault first.',
+    })
+
+    await expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.VAULT_LOCKED,
+      message: 'Unlock the vault first.',
+    })
+  })
+
   it('uses a generic connect error message when auth failure omits a message', async () => {
     const wallet = new EveVaultWallet()
     const promise = wallet.features[StandardConnect].connect()
@@ -164,9 +181,10 @@ describe('EveVaultWallet', () => {
     vi.useFakeTimers()
     const wallet = new EveVaultWallet()
     const promise = wallet.features[StandardConnect].connect()
-    const expectation = expect(promise).rejects.toThrow(
-      'Connection request timed out',
-    )
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.TIMEOUT,
+      message: 'Connection request timed out',
+    })
 
     await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
 
@@ -723,6 +741,62 @@ describe('EveVaultWallet', () => {
       } as unknown as SponsoredTransactionInput),
     ).rejects.toThrow('characterIds must be an array of numbers')
     expect(window.postMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'update-metadata without metadata',
+      { txAction: SponsoredTransactionActions.UPDATE_METADATA, entityId: '1' },
+      'metadata must be an object',
+    ],
+    [
+      'manifest-attach without a manifestId',
+      { txAction: SponsoredTransactionActions.MANIFEST_ATTACH, entityId: '1' },
+      'manifestId must be a string',
+    ],
+    [
+      'manifest-create with a numeric name',
+      { txAction: SponsoredTransactionActions.MANIFEST_CREATE, name: 7 },
+      'name must be a string',
+    ],
+    [
+      'set-power-grid with a string on',
+      {
+        txAction: SponsoredTransactionActions.SET_POWER_GRID,
+        entityId: '1',
+        on: 'yes',
+      },
+      'on must be a boolean',
+    ],
+  ])('rejects %s as an invalid request', async (_, input, message) => {
+    const wallet = new EveVaultWallet()
+    vi.mocked(window.postMessage).mockClear()
+
+    await expect(
+      wallet.features[
+        EVEFRONTIER_SPONSORED_TRANSACTION
+      ].signSponsoredTransaction(input as unknown as SponsoredTransactionInput),
+    ).rejects.toMatchObject({ code: DappErrorCode.INVALID_REQUEST, message })
+    expect(window.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('tells the dApp a timed-out transaction may still execute', async () => {
+    vi.useFakeTimers()
+    const wallet = new EveVaultWallet()
+    const promise = wallet.features[
+      SuiSignAndExecuteTransaction
+    ].signAndExecuteTransaction({
+      transaction: makeTransaction('execute-json'),
+      account: { address: '0xaccount' },
+      chain: SUI_DEVNET_CHAIN,
+    } as never)
+    const expectation = expect(promise).rejects.toMatchObject({
+      code: DappErrorCode.OUTCOME_UNKNOWN,
+    })
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_TIMEOUT_MS)
+
+    await expectation
   })
 
   it('rejects a sponsored transaction with an unsupported action', async () => {

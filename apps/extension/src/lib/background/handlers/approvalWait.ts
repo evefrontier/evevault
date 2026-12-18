@@ -1,6 +1,18 @@
+import { DappErrorCode, toDappErrorCode } from '@evevault/shared/types'
 import { isRecord } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { APPROVAL_TIMEOUT_MS, clearApprovalStateFor } from './approvalStorage'
+
+/**
+ * The code for a popup result that is not a success: `user_rejected` when the
+ * player rejected, the popup's own code on an error, otherwise
+ * `internal_error`.
+ */
+export function popupErrorCode(result: Record<string, unknown>): DappErrorCode {
+  if (result.status === 'rejected') return DappErrorCode.USER_REJECTED
+  if (result.status === 'error') return toDappErrorCode(result.code)
+  return DappErrorCode.INTERNAL_ERROR
+}
 
 /** Sent to the dApp when the user closes the approval window without answering. */
 export const APPROVAL_WINDOW_CLOSED_ERROR =

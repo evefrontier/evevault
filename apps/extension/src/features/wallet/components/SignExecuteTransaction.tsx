@@ -3,6 +3,8 @@ import {
   recordDuration,
   timedSuiRpc,
 } from '@evevault/shared/telemetry'
+import { DappError, DappErrorCode } from '@evevault/shared/types'
+import { toErrorMessage } from '@evevault/shared/utils'
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import { useQueryClient } from '@tanstack/react-query'
 import { parseExecResult } from './parseExecResult'
@@ -31,21 +33,29 @@ function SignAndExecuteTransaction() {
             source: 'dapp',
             outcome: 'rpc_error',
           })
-          throw error
+          // The transaction may have reached the network before the error.
+          throw new DappError(
+            DappErrorCode.OUTCOME_UNKNOWN,
+            toErrorMessage(error, 'Transaction submission failed'),
+          )
         })
 
         let parsed: ReturnType<typeof parseExecResult>
         try {
           parsed = parseExecResult(execResult)
         } catch (error) {
+          const failedOnChain = execResult.$kind === 'FailedTransaction'
           recordCount('vault_tx_submit_total', {
             source: 'dapp',
-            outcome:
-              execResult.$kind === 'FailedTransaction'
-                ? 'onchain_failure'
-                : 'rpc_error',
+            outcome: failedOnChain ? 'onchain_failure' : 'rpc_error',
           })
-          throw error
+          // A transaction that failed on chain ran; any other unreadable
+          // result leaves the outcome unknown.
+          if (failedOnChain) throw error
+          throw new DappError(
+            DappErrorCode.OUTCOME_UNKNOWN,
+            toErrorMessage(error, 'Unreadable transaction result'),
+          )
         }
         const { digest, effects } = parsed
         recordCount('vault_tx_submit_total', {
@@ -64,11 +74,13 @@ function SignAndExecuteTransaction() {
           signature,
           digest,
           effects,
-        })
+        }).catch(() => false)
         // A refused write (e.g. missing requestId) must surface as an error.
+        // The transaction has already run, so the dApp must not retry it.
         if (!stored) {
-          throw new Error(
-            'Failed to record the signing result. Please try again.',
+          throw new DappError(
+            DappErrorCode.OUTCOME_UNKNOWN,
+            `Transaction ${digest} was submitted, but its result could not be recorded. Check it before retrying.`,
           )
         }
 

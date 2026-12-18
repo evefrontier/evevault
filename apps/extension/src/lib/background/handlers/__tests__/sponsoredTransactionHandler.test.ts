@@ -1,4 +1,7 @@
-import { SponsoredTransactionActions } from '@evefrontier/wallet-core/sponsored-transaction'
+import {
+  SponsoredTransactionActions,
+  SponsoredTransactionError,
+} from '@evefrontier/wallet-core/sponsored-transaction'
 import {
   clearWorldPackageVersionCache,
   deriveEntityObjectId,
@@ -7,6 +10,7 @@ import {
   getTenantWorldPackageIds,
   TenantId,
 } from '@evefrontier/wallet-core/tenant'
+import { DappErrorCode } from '@evevault/shared/types'
 import { Transaction } from '@mysten/sui/transactions'
 import { toBase64 } from '@mysten/sui/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -390,6 +394,7 @@ describe('handleSponsoredTransaction', () => {
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
     expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.UNSUPPORTED,
       error:
         'Sponsored transactions are not available on this server yet: the transaction cannot be verified',
       id: 'sp1',
@@ -428,6 +433,7 @@ describe('handleSponsoredTransaction', () => {
     expect(browser.storage.local.set).not.toHaveBeenCalled()
     expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.BUSY,
       error:
         'Another approval request is already open in EVE Vault. Answer or close it, then try again.',
       id: 'sp1',
@@ -468,6 +474,7 @@ describe('handleSponsoredTransaction', () => {
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
     expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.NOT_LOGGED_IN,
       error: 'Could not resolve the account to verify the transaction',
       id: 'sp1',
     })
@@ -605,6 +612,7 @@ describe('handleSponsoredTransaction', () => {
       expect(mocks.openPopupWindow).not.toHaveBeenCalled()
       expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
+        code: DappErrorCode.INTERNAL_ERROR,
         error:
           'Could not check the transaction against the world contracts; please try again',
         id: 'sp1',
@@ -659,6 +667,7 @@ describe('handleSponsoredTransaction', () => {
       expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
       expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
+        code: DappErrorCode.INVALID_REQUEST,
         error: expect.stringContaining(error),
         id: 'sp1',
       })
@@ -769,7 +778,104 @@ describe('handleSponsoredTransaction', () => {
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('error'))
     expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'prepare failed',
+      id: 'sp1',
+    })
+  })
+
+  it.each([
+    [401, DappErrorCode.NOT_LOGGED_IN],
+    [403, DappErrorCode.NOT_LOGGED_IN],
+    [404, DappErrorCode.INVALID_REQUEST],
+    [408, DappErrorCode.TIMEOUT],
+    [429, DappErrorCode.BUSY],
+    [503, DappErrorCode.INTERNAL_ERROR],
+  ])('codes a gateway %i when preparing as %s', async (httpStatus, code) => {
+    mocks.fetchUnsignedSponsoredTransaction.mockRejectedValue(
+      new SponsoredTransactionError('fetch_failed', 'refused', { httpStatus }),
+    )
+
+    await handleSponsoredTransaction(message, fromTab, vi.fn())
+
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code,
+      error: 'refused',
+      id: 'sp1',
+    })
+  })
+
+  it.each([
+    [
+      'a gateway refusal',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 400,
+      }),
+      DappErrorCode.INVALID_REQUEST,
+    ],
+    [
+      'a failed execution',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 200,
+        raw: { executionStatus: 'failure' },
+      }),
+      DappErrorCode.INTERNAL_ERROR,
+    ],
+    [
+      'a rate limit',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 429,
+      }),
+      DappErrorCode.BUSY,
+    ],
+    [
+      'a gateway timeout',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 408,
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
+    ],
+    [
+      'a gateway error',
+      new SponsoredTransactionError('execute_failed', 'refused', {
+        httpStatus: 502,
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
+    ],
+    [
+      'a success without a digest',
+      new SponsoredTransactionError('invalid_shape', 'refused', {
+        httpStatus: 200,
+        raw: { executionStatus: 'success' },
+      }),
+      DappErrorCode.OUTCOME_UNKNOWN,
+    ],
+  ])('codes %s when executing', async (_, error, code) => {
+    mocks.executeSponsoredTransaction.mockRejectedValue(error)
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', zkSignature: 'zk', preparationId: 'prep-1' })
+
+    await vi.waitFor(() =>
+      expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+        type: 'sign_sponsored_transaction_error',
+        code,
+        error: 'refused',
+        id: 'sp1',
+      }),
+    )
+  })
+
+  it('ignores a stored code on a result that is not an error', async () => {
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', code: 'alias_required' })
+
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.INTERNAL_ERROR,
+      error: 'Transaction rejected or failed',
       id: 'sp1',
     })
   })
@@ -825,6 +931,7 @@ describe('handleSponsoredTransaction', () => {
     await vi.waitFor(() =>
       expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
+        code: DappErrorCode.OUTCOME_UNKNOWN,
         error: 'down',
         id: 'sp1',
       }),
@@ -842,6 +949,38 @@ describe('handleSponsoredTransaction', () => {
     expect(mocks.recordCount).toHaveBeenCalledWith(...signOutcome('rejected'))
     expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
       type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.USER_REJECTED,
+      error: 'Transaction rejected or failed',
+      id: 'sp1',
+    })
+  })
+
+  it('passes on the error code the popup stored', async () => {
+    const fireResult = await startRequest()
+
+    fireResult({
+      status: 'error',
+      code: DappErrorCode.ALIAS_REQUIRED,
+      error: 'Set an alias',
+    })
+
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.ALIAS_REQUIRED,
+      error: 'Set an alias',
+      id: 'sp1',
+    })
+  })
+
+  it('answers the page when a signed result is missing its signature', async () => {
+    const fireResult = await startRequest()
+
+    fireResult({ status: 'signed', preparationId: 'prep' })
+
+    expect(mocks.executeSponsoredTransaction).not.toHaveBeenCalled()
+    expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
+      type: 'sign_sponsored_transaction_error',
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'Transaction rejected or failed',
       id: 'sp1',
     })
@@ -855,6 +994,7 @@ describe('handleSponsoredTransaction', () => {
     await vi.waitFor(() =>
       expect(mocks.sendToTab).toHaveBeenCalledWith(fromDocument, {
         type: 'sign_sponsored_transaction_error',
+        code: DappErrorCode.USER_REJECTED,
         error: 'The approval window was closed without a response',
         id: 'sp1',
       }),

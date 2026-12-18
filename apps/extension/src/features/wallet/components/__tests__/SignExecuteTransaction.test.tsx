@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -250,8 +251,13 @@ describe('SignAndExecuteTransaction', () => {
     )
   })
 
-  it('sets error when storeResult returns false', async () => {
-    const storeResult = vi.fn(() => Promise.resolve(false))
+  it.each([
+    ['returns false', () => Promise.resolve(false)],
+    ['throws', () => Promise.reject(new Error('storage down'))],
+  ])('reports an unknown outcome when recording the executed result %s', async (_, record) => {
+    const storeResult = vi.fn((result: Record<string, unknown>) =>
+      result.status === 'submitting' ? Promise.resolve(true) : record(),
+    )
     const execSuiClient = {
       executeTransaction: vi.fn(() =>
         Promise.resolve({ digest: 'd', effects: { v2: {} } }),
@@ -295,7 +301,11 @@ describe('SignAndExecuteTransaction', () => {
     await waitFor(() => expect(capturedCb).toBeDefined())
     await expect(
       capturedCb!({ bytes: 'b64', signature: 'sig', txb: {}, windowId: 1 }),
-    ).rejects.toThrow('Failed to record the signing result')
+    ).rejects.toMatchObject({
+      code: DappErrorCode.OUTCOME_UNKNOWN,
+      message:
+        'Transaction digest123 was submitted, but its result could not be recorded. Check it before retrying.',
+    })
   })
 
   describe('telemetry', () => {
@@ -324,7 +334,11 @@ describe('SignAndExecuteTransaction', () => {
         Promise.reject(new Error('rpc down')),
       )
 
-      await expect(onSign(signed)).rejects.toThrow('rpc down')
+      // The transaction may have reached the network.
+      await expect(onSign(signed)).rejects.toMatchObject({
+        code: DappErrorCode.OUTCOME_UNKNOWN,
+        message: 'rpc down',
+      })
       expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
         source: 'dapp',
         outcome: 'rpc_error',
@@ -332,15 +346,19 @@ describe('SignAndExecuteTransaction', () => {
     })
 
     it.each([
-      ['FailedTransaction', 'onchain_failure'],
-      ['Transaction', 'rpc_error'],
-    ])('records a %s result that fails to parse as %s', async (kind, outcome) => {
+      ['FailedTransaction', 'onchain_failure', undefined],
+      ['Transaction', 'rpc_error', DappErrorCode.OUTCOME_UNKNOWN],
+    ])('records a %s result that fails to parse as %s', async (kind, outcome, code) => {
       vi.mocked(parseExecResult).mockImplementationOnce(() => {
         throw new Error('unparseable')
       })
       const onSign = await captureOnSign(() => Promise.resolve({ $kind: kind }))
 
-      await expect(onSign(signed)).rejects.toThrow('unparseable')
+      const rejection = await onSign(signed).catch((error: unknown) => error)
+      // A transaction that failed on chain ran, so only an unreadable result
+      // leaves the outcome unknown.
+      expect(rejection).toMatchObject({ message: 'unparseable' })
+      expect((rejection as { code?: unknown }).code).toBe(code)
       expect(mockRecordCount).toHaveBeenCalledWith('vault_tx_submit_total', {
         source: 'dapp',
         outcome,

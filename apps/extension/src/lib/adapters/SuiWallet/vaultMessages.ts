@@ -1,3 +1,8 @@
+import {
+  DappError,
+  DappErrorCode,
+  toDappErrorCode,
+} from '@evevault/shared/types'
 import { toErrorMessage } from '@evevault/shared/utils'
 import { trySettle } from '@/lib/util/timeoutGuard'
 import { postToEveVaultBridge } from './bridgeTargetOrigin'
@@ -9,6 +14,8 @@ type VaultMessageOpts<T> = {
   outbound: Record<string, unknown>
   mapSuccess: (m: Record<string, unknown>) => T
   timeoutMessage: string
+  /** The code for a timeout: `outcome_unknown` when the request can still run. */
+  timeoutCode?: DappErrorCode
 }
 
 export const APPROVAL_TIMEOUT_MS = 2 * 60 * 1000 // 2 minutes
@@ -26,6 +33,7 @@ export function waitForVaultMessage<T>({
   outbound,
   mapSuccess,
   timeoutMessage,
+  timeoutCode = DappErrorCode.TIMEOUT,
 }: VaultMessageOpts<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const state = { settled: false }
@@ -45,13 +53,19 @@ export function waitForVaultMessage<T>({
         return
       }
       if (m.type === errorType && trySettle(state, onMsg, timeoutId)) {
-        reject(new Error(toErrorMessage(m.error, 'Request failed')))
+        reject(
+          new DappError(
+            toDappErrorCode(m.code),
+            toErrorMessage(m.error, 'Request failed'),
+          ),
+        )
       }
     }
 
     window.addEventListener('message', onMsg)
     timeoutId = setTimeout(() => {
-      if (trySettle(state, onMsg)) reject(new Error(timeoutMessage))
+      if (trySettle(state, onMsg))
+        reject(new DappError(timeoutCode, timeoutMessage))
     }, APPROVAL_TIMEOUT_MS)
     postToEveVaultBridge(outbound)
   })

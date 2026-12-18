@@ -1,5 +1,7 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectDapp } from '../auth/dappLogin'
+import { handleExtLogin } from '../auth/extLogin'
 import {
   clearPendingAuth,
   getPending,
@@ -115,7 +117,7 @@ describe('checkPendingAuthAfterUnlock (dapp)', () => {
     expect(tabsGet).not.toHaveBeenCalled()
   })
 
-  it('logs when the resumed connect fails', async () => {
+  it('logs and answers every waiting request when the resumed connect fails', async () => {
     mockConnectDapp.mockRejectedValueOnce(new Error('boom'))
 
     checkPendingAuthAfterUnlock()
@@ -124,6 +126,36 @@ describe('checkPendingAuthAfterUnlock (dapp)', () => {
       expect(logger.error).toHaveBeenCalledWith(
         'Failed to resume dapp login after unlock',
         expect.any(Error),
+      ),
+    )
+    expect(mockSendPendingAuthError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'connect-id',
+        additionalIds: ['connect-id-2'],
+      }),
+      DappErrorCode.INTERNAL_ERROR,
+      'Sign-in failed. Please try again.',
+    )
+  })
+})
+
+describe('checkPendingAuthAfterUnlock (ext)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('answers the waiting popup when the resumed login fails', async () => {
+    const pending = { id: 'ext-id', type: 'ext' as const }
+    mockGetPendingAndClear.mockReturnValue(pending)
+    vi.mocked(handleExtLogin).mockRejectedValueOnce(new Error('boom'))
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() =>
+      expect(mockSendPendingAuthError).toHaveBeenCalledWith(
+        pending,
+        DappErrorCode.INTERNAL_ERROR,
+        'Sign-in failed. Please try again.',
       ),
     )
   })
@@ -181,7 +213,10 @@ describe('windows.onRemoved listener', () => {
     listeners.windowRemoved?.(9)
 
     expect(mockClearPendingAuth).toHaveBeenCalledTimes(1)
-    expect(mockSendPendingAuthError).toHaveBeenCalledWith(pending)
+    expect(mockSendPendingAuthError).toHaveBeenCalledWith(
+      pending,
+      DappErrorCode.USER_REJECTED,
+    )
   })
 
   it('ignores other windows closing', () => {

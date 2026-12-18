@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DappErrorCode } from '#/types'
 import {
   PersonalMessageApproval,
   type PersonalMessageApprovalRequest,
@@ -190,6 +191,7 @@ describe('PersonalMessageApproval — signing', () => {
     expect(onResult).toHaveBeenCalledWith({
       status: 'error',
       error: 'hw error',
+      code: DappErrorCode.INTERNAL_ERROR,
     })
     expect(onClose).not.toHaveBeenCalled()
   })

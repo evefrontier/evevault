@@ -172,10 +172,10 @@ describe('requestConnectApproval', () => {
     await expect(approval).resolves.toBe('approved')
   })
 
-  it('resolves false when the popup fails to open', async () => {
+  it('resolves failed when the popup fails to open', async () => {
     mocks.openPopupWindow.mockResolvedValue(undefined)
 
-    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('rejected')
+    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('failed')
     expect(mocks.setPendingAction).not.toHaveBeenCalled()
     expect(mocks.releaseApproval).toHaveBeenCalled()
   })
@@ -188,19 +188,19 @@ describe('requestConnectApproval', () => {
     expect(mocks.setPendingAction).not.toHaveBeenCalled()
   })
 
-  it('gives up its claim when opening the popup throws', async () => {
+  it('gives up its claim and resolves failed when opening the popup throws', async () => {
     mocks.openPopupWindow.mockRejectedValue(new Error('no window'))
 
-    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('rejected')
+    await expect(requestConnectApproval(dapp, chain)).resolves.toBe('failed')
     expect(mocks.releaseApproval).toHaveBeenCalled()
   })
 
-  it('resolves false after the approval timeout', async () => {
+  it('resolves timeout after the approval timeout', async () => {
     vi.useFakeTimers()
     const approval = requestConnectApproval(dapp, chain)
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
 
-    await expect(approval).resolves.toBe('rejected')
+    await expect(approval).resolves.toBe('timeout')
   })
 
   it('shares one popup between repeat requests from the same site', async () => {

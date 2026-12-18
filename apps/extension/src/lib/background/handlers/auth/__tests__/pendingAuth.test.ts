@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   addPendingDappId,
@@ -62,7 +63,10 @@ describe('clearPendingAuth', () => {
 
 describe('sendPendingAuthError', () => {
   it('calls sendAuthError for ext type', () => {
-    sendPendingAuthError({ id: 'ext-id', type: 'ext' })
+    sendPendingAuthError(
+      { id: 'ext-id', type: 'ext' },
+      DappErrorCode.USER_REJECTED,
+    )
     expect(mockSendAuthError).toHaveBeenCalledWith('ext-id', {
       message: 'Vault unlock was cancelled or timed out.',
     })
@@ -70,43 +74,53 @@ describe('sendPendingAuthError', () => {
   })
 
   it('calls sendToTab for dapp type with tabId', () => {
-    sendPendingAuthError({
-      id: 'dapp-id',
-      type: 'dapp',
-      target: { tabId: 7, documentId: 'doc-1' },
-      dappContext,
-      additionalIds: [],
-    })
+    sendPendingAuthError(
+      {
+        id: 'dapp-id',
+        type: 'dapp',
+        target: { tabId: 7, documentId: 'doc-1' },
+        dappContext,
+        additionalIds: [],
+      },
+      DappErrorCode.USER_REJECTED,
+    )
     expect(mockSendToTab).toHaveBeenCalledWith(doc(7), {
       id: 'dapp-id',
       type: 'auth_error',
+      code: DappErrorCode.USER_REJECTED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendAuthError).not.toHaveBeenCalled()
   })
 
   it('sends to all ids including additionalIds for dapp type', () => {
-    sendPendingAuthError({
-      id: 'primary-id',
-      type: 'dapp',
-      target: { tabId: 3, documentId: 'doc-1' },
-      dappContext,
-      additionalIds: ['extra-1', 'extra-2'],
-    })
+    sendPendingAuthError(
+      {
+        id: 'primary-id',
+        type: 'dapp',
+        target: { tabId: 3, documentId: 'doc-1' },
+        dappContext,
+        additionalIds: ['extra-1', 'extra-2'],
+      },
+      DappErrorCode.USER_REJECTED,
+    )
     expect(mockSendToTab).toHaveBeenCalledTimes(3)
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'primary-id',
       type: 'auth_error',
+      code: DappErrorCode.USER_REJECTED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'extra-1',
       type: 'auth_error',
+      code: DappErrorCode.USER_REJECTED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(3), {
       id: 'extra-2',
       type: 'auth_error',
+      code: DappErrorCode.USER_REJECTED,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
   })
@@ -169,11 +183,13 @@ describe('addPendingDappId', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5), {
       id: 'dapp-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5), {
       id: 'extra-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
   })
@@ -199,6 +215,7 @@ describe('addPendingDappId', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(5, 'doc-2'), {
       id: 'new-id',
       type: 'auth_error',
+      code: DappErrorCode.TIMEOUT,
       error: { message: 'Vault unlock was cancelled or timed out.' },
     })
   })
@@ -312,11 +329,13 @@ describe('setPendingAuthAfterUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(doc(1), {
       id: 'first-id',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
     expect(mockSendToTab).toHaveBeenCalledWith(doc(1), {
       id: 'first-extra',
       type: 'auth_error',
+      code: DappErrorCode.BUSY,
       error,
     })
   })

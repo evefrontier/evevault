@@ -1,6 +1,7 @@
 export { useAppInitialization } from './useAppInitialization'
 export { useLogin } from './useLogin'
 export {
+  signingErrorCode,
   usePendingAction,
   usePendingSignAction,
 } from './usePendingSignAction'

@@ -2,6 +2,7 @@ import { browser } from '@wxt-dev/browser'
 import { parseOAuthTokenResponse } from '#/auth/oauthTokenResponse'
 import type { AuthMessage } from '#/types'
 import type { OAuthTokenResponse } from '#/types/authTypes'
+import { toErrorMessage } from '#/utils/errorMessage'
 
 export function createExtensionAuthListener(
   id: string,
@@ -31,14 +32,7 @@ export function createExtensionAuthListener(
 
     if (message.type === 'auth_error') {
       const { error } = message
-      reject(
-        error instanceof Error
-          ? error
-          : new Error(
-              (error as { message?: string } | undefined)?.message ??
-                'Unknown error',
-            ),
-      )
+      reject(error instanceof Error ? error : new Error(toErrorMessage(error)))
     }
   }
 

@@ -1,7 +1,7 @@
 import type { IntentScope } from '@mysten/sui/cryptography'
 import { SUI_LOCALNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import { browser } from '@wxt-dev/browser'
-import { VaultMessageTypes } from '#/types'
+import { DappError, DappErrorCode, VaultMessageTypes } from '#/types'
 import type { ZkSignAnyParams } from '#/types/wallet'
 import { toErrorMessage } from '#/utils/errorMessage'
 import {
@@ -35,7 +35,11 @@ export async function signForChain(
     scope === 'TransactionData' &&
     transactionContainsAddressAliasCall(msgBytes, { failClosed: false })
   ) {
-    throw new Error(ADDRESS_ALIAS_SIGNING_BLOCKED)
+    // The dApp asked the Vault to sign a transaction it won't sign.
+    throw new DappError(
+      DappErrorCode.INVALID_REQUEST,
+      ADDRESS_ALIAS_SIGNING_BLOCKED,
+    )
   }
 
   if (opts.chain === SUI_LOCALNET_CHAIN) {

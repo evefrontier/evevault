@@ -146,6 +146,19 @@ describe('authStore.extensionLogin()', () => {
     await expect(promise).rejects.toThrow('Could not reach api.example')
   })
 
+  it('rejects with the text of an auth_error sent as a string', async () => {
+    const promise = useAuthStore.getState().extensionLogin()
+    const listener = addListener.mock.calls[0][0] as ChromeMessageListener
+
+    listener({
+      id: 'uuid-1',
+      type: 'auth_error',
+      error: 'Token exchange failed',
+    })
+
+    await expect(promise).rejects.toThrow('Token exchange failed')
+  })
+
   it('ignores messages with a non-matching messageId', async () => {
     const tokenResponse = makeTokenResponse()
     h.mockParseOAuthTokenResponse.mockReturnValue(tokenResponse)

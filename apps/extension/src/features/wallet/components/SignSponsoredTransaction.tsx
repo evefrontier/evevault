@@ -17,6 +17,7 @@ import {
 import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
   SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  signingErrorCode,
   simulationApproval,
   UNREADABLE_TRANSACTION_BLOCKED,
   usePendingSignAction,
@@ -291,7 +292,7 @@ function SignSponsoredTransaction() {
       if (!(await recoverIfLocked(errorMessage))) {
         log.error('Sponsored transaction signing failed', err)
         setError(errorMessage)
-        await storeErrorResult(errorMessage)
+        await storeErrorResult(errorMessage, signingErrorCode(err))
       }
     } finally {
       setLoading(false)

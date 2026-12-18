@@ -1,3 +1,4 @@
+import { DappErrorCode } from '@evevault/shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import type { WebUnlockMessage } from '@/lib/background/types'
@@ -99,6 +100,7 @@ describe('handleWebUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(5, {
       id: 'ensured-err-id',
       type: 'auth_error',
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'storage full',
     })
   })
@@ -128,6 +130,7 @@ describe('handleWebUnlock', () => {
     expect(mockSendToTab).toHaveBeenCalledWith(5, {
       id: 'ensured-generic-id',
       type: 'auth_error',
+      code: DappErrorCode.INTERNAL_ERROR,
       error: 'Failed to complete web unlock',
     })
   })

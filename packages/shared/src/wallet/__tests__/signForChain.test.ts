@@ -19,6 +19,7 @@ vi.mock('#/wallet/aliasCall', () => ({
 }))
 
 import { SUI_LOCALNET_CHAIN, SUI_TESTNET_CHAIN } from '@mysten/wallet-standard'
+import { DappErrorCode } from '#/types'
 import { transactionContainsAddressAliasCall } from '#/wallet/aliasCall'
 import { signForChain } from '#/wallet/signForChain'
 import { zkSignAny } from '#/wallet/zkSignAny'
@@ -209,7 +210,7 @@ describe('signForChain — address-alias backstop', () => {
     vi.clearAllMocks()
   })
 
-  it('refuses a TransactionData carrying an alias call and never signs', async () => {
+  it('refuses a TransactionData carrying an alias call as an invalid request and never signs', async () => {
     vi.mocked(transactionContainsAddressAliasCall).mockReturnValue(true)
 
     await expect(
@@ -219,7 +220,10 @@ describe('signForChain — address-alias backstop', () => {
         getZkProof: vi.fn(),
         localnetAddress: null,
       }),
-    ).rejects.toThrow('BLOCKED_ALIAS')
+    ).rejects.toMatchObject({
+      code: DappErrorCode.INVALID_REQUEST,
+      message: 'BLOCKED_ALIAS',
+    })
     expect(zkSignAny).not.toHaveBeenCalled()
   })
 
