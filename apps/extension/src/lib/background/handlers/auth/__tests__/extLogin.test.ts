@@ -542,6 +542,9 @@ describe('handleExtLogin', () => {
         'cancel',
       ),
     )
+    expect(mockSendAuthError).toHaveBeenCalledWith('message-id', {
+      message: 'The user did not approve access.',
+    })
   })
 
   it('sends auth error when token exchange throws', async () => {
