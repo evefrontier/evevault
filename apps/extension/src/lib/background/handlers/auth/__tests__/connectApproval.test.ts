@@ -63,7 +63,7 @@ const chain = 'sui:testnet'
 async function openRequest(origin = dapp.origin) {
   const approval = requestConnectApproval({ origin }, chain)
   await vi.waitFor(() => expect(mocks.storageListeners.size).toBe(1))
-  const pending = mocks.setPendingAction.mock.calls.at(-1)?.[0] as {
+  const pending = mocks.setPendingAction.mock.lastCall?.[0] as {
     windowId: number
     requestId: string
   }

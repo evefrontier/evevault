@@ -164,7 +164,7 @@ export class EveVaultWallet implements Wallet {
         signAndExecuteTransaction: this.#signAndExecuteTransaction,
       },
       [EVEFRONTIER_SPONSORED_TRANSACTION]: {
-        version: '1.0.1',
+        version: '1.1.0',
         signSponsoredTransaction: this.#signEveFrontierSponsoredTransaction,
       },
       [EVEFRONTIER_VAULT_VERSION]: {

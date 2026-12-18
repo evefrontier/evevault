@@ -1,4 +1,5 @@
-import { storeJwt, type TenantId } from '@evevault/shared'
+import type { TenantId } from '@evefrontier/wallet-core/tenant'
+import { storeJwt } from '@evevault/shared'
 import { exchangeCodeForToken } from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
@@ -11,6 +12,7 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from '@evevault/shared/telemetry'
+import { isZkLoginSuiChain } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519'
 import { type Browser, browser } from 'wxt/browser'
@@ -61,7 +63,7 @@ export async function handleExtLogin(
   const deviceStore = useDeviceStore.getState()
   const key = deviceStore.ephemeralKeyPairSecretKey
   const hasDeviceData =
-    Boolean(key) && typeof key === 'object' && 'iv' in key && 'data' in key
+    key !== null && typeof key === 'object' && 'iv' in key && 'data' in key
   const keeperStatus = await getKeeperStatus(hasDeviceData)
   if (!keeperStatus.unlocked) {
     await requestVaultUnlock({ id, initialChain, hasDeviceData, tenantId })
@@ -234,6 +236,13 @@ function ensureDevicePublicKey(
   return false
 }
 
+// Stored zkLogin nonce for the chain; undefined for localnet.
+function storedNonce(chain: StoredChain): string | null | undefined {
+  return isZkLoginSuiChain(chain)
+    ? useDeviceStore.getState().networkData[chain]?.nonce
+    : undefined
+}
+
 /**
  * Initializes per-chain device data on demand so extension login can recover
  * when a network was selected before nonce state existed.
@@ -242,7 +251,7 @@ async function getNonceForChain(
   id: string,
   currentChain: StoredChain,
 ): Promise<string | null> {
-  let nonce = useDeviceStore.getState().networkData[currentChain]?.nonce
+  let nonce = storedNonce(currentChain)
   if (nonce) return nonce
 
   try {
@@ -258,7 +267,7 @@ async function getNonceForChain(
     return null
   }
 
-  nonce = useDeviceStore.getState().networkData[currentChain]?.nonce
+  nonce = storedNonce(currentChain)
   if (nonce) return nonce
 
   sendAuthError(id, {
@@ -345,7 +354,7 @@ async function handleOAuthResponse({
       chain: currentChain,
       hasJwt: !!jwtResponse.id_token,
     })
-    await storeJwt(jwtResponse, currentChain)
+    await storeJwt(jwtResponse)
     recordLoginSuccess('ext_popup', startedAt)
     sendExtensionAuthSuccess(id, jwtResponse)
   } catch (error) {

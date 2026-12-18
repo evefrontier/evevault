@@ -196,7 +196,7 @@ export function SignRequestView({
                 isChecked={acknowledged}
                 isDisabled={loading}
                 text={acknowledgementLabel}
-                onChange={(checked) =>
+                onChange={(checked: boolean) =>
                   setAcknowledgedLabel(checked ? acknowledgementLabel : null)
                 }
                 containerStyle={{ maxWidth: 320 }}

@@ -12,6 +12,10 @@ type StorageListener = (changes: {
   [key: string]: Browser.storage.StorageChange
 }) => void
 type WindowRemovedListener = (windowId: number) => void
+// The promise overload of storage.local.get.
+type StorageGet = (
+  keys?: string | string[] | null,
+) => Promise<Record<string, unknown>>
 
 // windowId 99 (from mockOpenPopupWindow) + the minted requestId are bind a
 // result to its request. They're identical across every positive test;
@@ -224,7 +228,7 @@ describe('handleApprovePopup', () => {
 
   describe('when another approval is open', () => {
     it('refuses the request without opening a second popup or replacing the first', async () => {
-      vi.mocked(browser.storage.local.get).mockResolvedValue({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
         pendingAction: { windowId: 5, requestId: 'r0', timestamp: Date.now() },
       })
       const sendResponse = vi.fn()
@@ -792,7 +796,7 @@ describe('handleApprovePopup', () => {
 
     it("keeps a newer request's pending storage when it times out", async () => {
       vi.useFakeTimers()
-      vi.mocked(browser.storage.local.get).mockResolvedValue({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
         pendingAction: { requestId: 'newer-request' },
       })
 
@@ -934,7 +938,7 @@ describe('handleApprovePopup', () => {
         { id: 'req-race', action: WalletStandardMessageTypes.SIGN_TRANSACTION },
         { tab: { id: 7 }, documentId: 'doc-1' },
       )
-      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValueOnce({
         transactionResult: {
           ...MATCHING_BINDING,
           status: 'signed',
@@ -975,7 +979,7 @@ describe('handleApprovePopup', () => {
         },
         { tab: { id: 7 }, documentId: 'doc-1' },
       )
-      vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+      vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValueOnce({
         transactionResult: { ...MATCHING_BINDING, status: 'submitting' },
       })
 

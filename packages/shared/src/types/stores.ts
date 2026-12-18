@@ -63,7 +63,7 @@ export interface DeviceState {
   initializeForChain: (chain: SuiChain) => Promise<void>
   rotateEphemeralKey: (chain: SuiChain) => Promise<void>
   getZkProof: (chain: SuiChain) => Promise<ZkProofResponse | { error: string }>
-  lock: () => void
+  lock: () => Promise<void>
   unlock: (pin: string) => Promise<void>
   reset: () => void
   getMaxEpoch: (chain: SuiChain) => string | null

@@ -95,16 +95,17 @@ function toPermissionRecord(
     return null
   }
 
+  const url = stringOrUndefined(value.url)
+  const title = stringOrUndefined(value.title)
+  const favIconUrl = stringOrUndefined(value.favIconUrl)
   return {
     origin,
     chains: value.chains,
     connectedAt: value.connectedAt,
     updatedAt: value.updatedAt,
-    ...(stringOrUndefined(value.url) && { url: value.url }),
-    ...(stringOrUndefined(value.title) && { title: value.title }),
-    ...(stringOrUndefined(value.favIconUrl) && {
-      favIconUrl: value.favIconUrl,
-    }),
+    ...(url && { url }),
+    ...(title && { title }),
+    ...(favIconUrl && { favIconUrl }),
   }
 }
 
@@ -247,21 +248,24 @@ export async function revokeDappPermission(
     }
   }
 
-  return updatePermissionStore((permissions) => {
-    const hadPermission = Boolean(permissions[context.origin])
-    if (!hadPermission) {
-      return {
-        store: permissions,
-        result: { ok: true, context, hadPermission: false },
+  return updatePermissionStore<DappPermissionRevocationResult>(
+    (permissions) => {
+      const hadPermission = Boolean(permissions[context.origin])
+      if (!hadPermission) {
+        return {
+          store: permissions,
+          result: { ok: true, context, hadPermission: false },
+        }
       }
-    }
 
-    const { [context.origin]: _removed, ...remainingPermissions } = permissions
-    return {
-      store: remainingPermissions,
-      result: { ok: true, context, hadPermission: true },
-    }
-  })
+      const { [context.origin]: _removed, ...remainingPermissions } =
+        permissions
+      return {
+        store: remainingPermissions,
+        result: { ok: true, context, hadPermission: true },
+      }
+    },
+  )
 }
 
 /** Every connected site, most recently connected first. */

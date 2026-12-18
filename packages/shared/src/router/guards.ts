@@ -1,4 +1,4 @@
-import { redirect } from '@tanstack/react-router'
+import { type AnyRouter, redirect } from '@tanstack/react-router'
 import { useAuthStore } from '#/auth'
 
 export interface RequireAuthOptions {
@@ -30,7 +30,7 @@ export function requireAuth(options: RequireAuthOptions = {}) {
       const currentPath = window.location.pathname + window.location.search
       sessionStorage.setItem('evevault_redirect_after_login', currentPath)
 
-      throw redirect({
+      throw redirect<AnyRouter>({
         to: redirectTo,
         search: { redirect: currentPath },
       })

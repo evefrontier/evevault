@@ -24,6 +24,11 @@ type StorageListener = (changes: {
   [key: string]: Browser.storage.StorageChange
 }) => void
 
+// The promise overload of storage.local.get.
+type StorageGet = (
+  keys?: string | string[] | null,
+) => Promise<Record<string, unknown>>
+
 const { mocks, logMethods } = vi.hoisted(() => ({
   mocks: {
     executeSponsoredTransaction: vi.fn(),
@@ -338,7 +343,7 @@ describe('handleSponsoredTransaction', () => {
 
   async function startRequest() {
     await handleSponsoredTransaction(message, fromTab, vi.fn())
-    const listener = storageListeners.at(-1)
+    const listener = storageListeners[storageListeners.length - 1]
     if (!listener) throw new Error('expected a storage listener')
     return (result: Record<string, unknown>) =>
       listener({
@@ -413,7 +418,7 @@ describe('handleSponsoredTransaction', () => {
   })
 
   it('refuses to open a popup while another approval is open', async () => {
-    vi.mocked(browser.storage.local.get).mockResolvedValue({
+    vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
       pendingAction: { windowId: 5, requestId: 'r0', timestamp: Date.now() },
     })
 
@@ -687,8 +692,8 @@ describe('handleSponsoredTransaction', () => {
       vi.fn(),
     )
 
-    const [{ pendingAction }] = vi.mocked(browser.storage.local.set).mock
-      .calls[0] as [{ pendingAction: Record<string, unknown> }]
+    const { pendingAction } = vi.mocked(browser.storage.local.set).mock
+      .calls[0][0] as { pendingAction: Record<string, unknown> }
     expect(pendingAction).toMatchObject({
       sponsoredAction: request.action,
       ...details,
@@ -718,8 +723,8 @@ describe('handleSponsoredTransaction', () => {
       },
       expect.any(Object),
     )
-    const [{ pendingAction }] = vi.mocked(browser.storage.local.set).mock
-      .calls[0] as [{ pendingAction: Record<string, unknown> }]
+    const { pendingAction } = vi.mocked(browser.storage.local.set).mock
+      .calls[0][0] as { pendingAction: Record<string, unknown> }
     expect(pendingAction).toMatchObject({
       sponsoredAction: SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS,
       manifestId: MANIFEST_ID,
@@ -864,7 +869,7 @@ describe('handleSponsoredTransaction', () => {
       executionStatus: 'success',
     })
     await startRequest()
-    vi.mocked(browser.storage.local.get).mockResolvedValueOnce({
+    vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValueOnce({
       transactionResult: {
         windowId: 99,
         requestId: REQUEST_ID,
@@ -887,7 +892,7 @@ describe('handleSponsoredTransaction', () => {
 
   it('records an abandoned request and clears only its own storage', async () => {
     vi.useFakeTimers()
-    vi.mocked(browser.storage.local.get).mockResolvedValue({
+    vi.mocked(browser.storage.local.get as StorageGet).mockResolvedValue({
       pendingAction: { requestId: 'newer-request' },
     })
     await startRequest()
