@@ -147,7 +147,8 @@ export function sendAuthError(id: string, error: unknown): void {
     .sendMessage({
       id,
       type: 'auth_error',
-      error,
+      // An Error does not survive message serialization; send its message.
+      error: error instanceof Error ? { message: error.message } : error,
     })
     .catch(() => {})
 }

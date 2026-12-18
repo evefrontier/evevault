@@ -23,6 +23,8 @@ function recordDependency(
 /**
  * Calls `fetch` and records the outcome and, when a response arrives, the time
  * until its headers. Only the dependency name is recorded, never the URL.
+ * When no response arrives it throws `Could not reach <host>` with fetch's
+ * error as the cause; an abort is rethrown as is.
  */
 export async function timedFetch(
   dependency: Dependency,
@@ -35,7 +37,9 @@ export async function timedFetch(
     response = await fetch(input, init)
   } catch (error) {
     recordDependency(dependency, 'network_error', startedAt)
-    throw error
+    if ((error as Error)?.name === 'AbortError') throw error
+    const { host } = new URL(input instanceof Request ? input.url : input)
+    throw Object.assign(new Error(`Could not reach ${host}`), { cause: error })
   }
   recordDependency(dependency, response.ok ? 'ok' : 'http_error', startedAt)
   return response

@@ -63,7 +63,7 @@ export const useAuthStore = create<AuthState>()(
 
         login: async () => {
           const network = useContextStore.getState().chain
-          set({ loading: true })
+          set({ loading: true, error: null })
 
           if (isExtension()) {
             return loginExtensionSession(get, set, getUserManagerInstance)

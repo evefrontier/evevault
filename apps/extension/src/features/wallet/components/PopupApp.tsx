@@ -10,7 +10,7 @@ import {
   resetVaultOnDevice,
   useAuth,
 } from '@evevault/shared/auth'
-import { Button, Heading, Text } from '@evevault/shared/components'
+import { Button, Heading, Text, useToast } from '@evevault/shared/components'
 import {
   useContext,
   useDevice,
@@ -23,7 +23,7 @@ import { getFaucetUrlForChain } from '@evevault/shared/sui'
 import { createLogger, EXTENSION_ROUTES } from '@evevault/shared/utils'
 import { useActiveSuiAddress, useBalance } from '@evevault/shared/wallet'
 import { useNavigate } from '@tanstack/react-router'
-import { type ReactNode, useCallback, useMemo } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react'
 import { useAppInitialization, useLogin } from '@/features/wallet/hooks'
 import { AuthenticatedWalletView } from './AuthenticatedWalletView'
 import { UnauthenticatedView } from './UnauthenticatedView'
@@ -100,6 +100,7 @@ function App() {
   const faucetUrl = getFaucetUrlForChain(chain)
   useVaultAutoLock()
   const { handleLogin } = useLogin()
+  const { showErrorToast } = useToast()
   const { handleTestTransaction, txDigest, handleRotateEphKey } = useDevMode()
   const activeAddress = useActiveSuiAddress()
 
@@ -116,6 +117,10 @@ function App() {
     [devMode],
   )
   const tenantId = getCurrentTenantId()
+
+  useEffect(() => {
+    if (authError) showErrorToast('AuthError', authError)
+  }, [authError, showErrorToast])
 
   const handleDevModeToggle = useCallback(() => {
     setDevMode(!devMode)
@@ -181,7 +186,6 @@ function App() {
       tenantId={tenantId}
       devMode={devMode}
       faucetUrl={faucetUrl}
-      authError={authError}
       deviceError={deviceError}
       txDigest={txDigest}
       onDevModeToggle={handleDevModeToggle}

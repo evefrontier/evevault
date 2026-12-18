@@ -38,7 +38,10 @@ export async function loginExtensionSession(
     log.error('Extension login failed', error)
     const errorMessage = error instanceof Error ? error.message : String(error)
 
-    if (errorMessage !== 'The user did not approve access.') {
+    if (
+      errorMessage !== 'The user did not approve access.' &&
+      errorMessage !== 'User cancelled or denied access.'
+    ) {
       set({ error: getErrorMessage(error) })
     }
 

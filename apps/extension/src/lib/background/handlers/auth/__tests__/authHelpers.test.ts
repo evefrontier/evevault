@@ -246,6 +246,15 @@ describe('sendAuthError', () => {
       error: { message: 'something went wrong' },
     })
   })
+
+  it("sends an Error's message, which survives serialization", () => {
+    sendAuthError('err-id', new Error('Could not reach api.example'))
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({
+      id: 'err-id',
+      type: 'auth_error',
+      error: { message: 'Could not reach api.example' },
+    })
+  })
 })
 
 describe('sendDappConnectSuccessToTab', () => {

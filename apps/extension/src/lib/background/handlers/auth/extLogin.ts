@@ -322,11 +322,13 @@ async function handleOAuthResponse({
   try {
     const authCode = extractAuthCode(responseUrl)
     if (!authCode) {
-      fail(
-        'idp',
-        { message: 'No authorization code received' },
-        isAuthAccessDenied(responseUrl) ? 'cancel' : 'error',
-      )
+      // A decline at the identity provider reports launchWebAuthFlow's cancel
+      // message, which the popup does not show as an error.
+      if (isAuthAccessDenied(responseUrl)) {
+        fail('idp', { message: 'The user did not approve access.' }, 'cancel')
+      } else {
+        fail('idp', { message: 'No authorization code received' })
+      }
       return
     }
 
