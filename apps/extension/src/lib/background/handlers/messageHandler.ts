@@ -4,7 +4,11 @@ import {
   TELEMETRY_RECORD_MESSAGE,
 } from '@evevault/shared/telemetry'
 import { DappErrorCode } from '@evevault/shared/types'
-import { createLogger, redactSensitive } from '@evevault/shared/utils'
+import {
+  createLogger,
+  redactSensitive,
+  toErrorMessage,
+} from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { ConnectedSitesMessageTypes } from '@/features/wallet/connectedSites'
 import { sendAuthErrorToTab } from '@/lib/background/messaging/tabAuthError'
@@ -137,14 +141,6 @@ function sendDisconnectResponse(
 }
 
 /**
- * Converts unexpected route failures into a stable message for dApp-facing
- * disconnect errors.
- */
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unknown error occurred'
-}
-
-/**
  * Revokes the stored permission for the sender's dApp origin and reports the
  * disconnect outcome using the Wallet Standard response shape.
  */
@@ -199,7 +195,9 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
         // (extensionLogin has no timeout). Send a correlated auth_error so the
         // waiting listener settles.
         if (typeof m.id === 'string') {
-          sendAuthError(m.id, { message: getErrorMessage(error) })
+          sendAuthError(m.id, {
+            message: toErrorMessage(error, 'Unknown error occurred'),
+          })
         }
       }),
   },

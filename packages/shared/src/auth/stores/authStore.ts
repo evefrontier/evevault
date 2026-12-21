@@ -10,7 +10,6 @@ import {
   clearAuthSession,
   createExtensionAuthListener,
   finishExtensionLogout,
-  getErrorMessage,
   initializeExtensionSession,
   initializeWebSession,
   loginExtensionSession,
@@ -21,6 +20,7 @@ import { zkProofService } from '#/services/vaultService'
 import { useContextStore } from '#/stores'
 import { getCurrentTenantId, setCurrentTenantId } from '#/stores/tenantStore'
 import { createLogger, isExtension, isWeb, performFullCleanup } from '#/utils'
+import { toErrorMessage } from '#/utils/errorMessage'
 import { AUTH_STORAGE_KEY } from '#/utils/storageKeys'
 
 const log = createLogger()
@@ -54,7 +54,7 @@ export const useAuthStore = create<AuthState>()(
             set({
               user: null,
               loading: false,
-              error: getErrorMessage(error),
+              error: toErrorMessage(error),
             })
           }
         },
@@ -138,7 +138,7 @@ export const useAuthStore = create<AuthState>()(
             log.error('Error during logout cleanup', error)
             set({
               user: null,
-              error: getErrorMessage(error),
+              error: toErrorMessage(error),
             })
 
             // Fallback: redirect so user is not stuck

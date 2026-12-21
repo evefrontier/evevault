@@ -12,12 +12,9 @@ import {
 } from '#/telemetry/login'
 import { isZkLoginSuiChain, type ZkLoginSuiChain } from '#/types/networks'
 import { createLogger } from '#/utils'
+import { toErrorMessage } from '#/utils/errorMessage'
 import { persistEnrichedUser } from './authUserSession'
-import {
-  type AuthSet,
-  type GetUserManagerInstance,
-  getErrorMessage,
-} from './authWorkflowUtils'
+import type { AuthSet, GetUserManagerInstance } from './authWorkflowUtils'
 
 const log = createLogger()
 
@@ -140,11 +137,11 @@ export async function loginWebSession(
         log.error('Login redirect failed (web)', error)
         takeWebLoginStartedAt()
         recordLoginFailure('web', 'idp', 'error')
-        set({ loading: false, error: getErrorMessage(error) })
+        set({ loading: false, error: toErrorMessage(error) })
       })
     set({ loading: false })
   } catch (error) {
     log.error('Login failed (web)', error)
-    set({ loading: false, error: getErrorMessage(error) })
+    set({ loading: false, error: toErrorMessage(error) })
   }
 }

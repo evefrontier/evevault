@@ -8,9 +8,8 @@ export {
   finishExtensionLogout,
 } from './authLogoutWorkflows'
 export { initializeWebSession, loginWebSession } from './authWebWorkflows'
-export {
-  type AuthGet,
-  type AuthSet,
-  type GetUserManagerInstance,
-  getErrorMessage,
+export type {
+  AuthGet,
+  AuthSet,
+  GetUserManagerInstance,
 } from './authWorkflowUtils'
