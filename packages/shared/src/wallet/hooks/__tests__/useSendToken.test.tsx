@@ -1,6 +1,6 @@
 import { SUI_DEVNET_CHAIN } from '@mysten/wallet-standard'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -342,7 +342,7 @@ describe('useSendToken', () => {
   })
 
   describe('canSend validation', () => {
-    it('returns true when all conditions are met', () => {
+    it('returns true for a SUI send once the fee estimate is back', async () => {
       const queryClient = new QueryClient()
       const { result } = renderHook(
         () =>
@@ -354,7 +354,12 @@ describe('useSendToken', () => {
         { wrapper: createWrapper(queryClient) },
       )
 
-      expect(result.current.canSend).toBe(true)
+      expect(result.current.canSend).toBe(false)
+      expect(result.current.validationErrors).toHaveLength(0)
+
+      await waitFor(() => expect(result.current.canSend).toBe(true), {
+        timeout: 3000,
+      })
       expect(result.current.validationErrors).toHaveLength(0)
       queryClient.clear()
     })
@@ -704,6 +709,11 @@ describe('useSendToken', () => {
         { wrapper: createWrapper(queryClient) },
       )
 
+      // Let the fee estimate finish; a SUI send waits for it.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(700)
+      })
+
       await act(async () => {
         await result.current.send()
       })
@@ -749,6 +759,11 @@ describe('useSendToken', () => {
           }),
         { wrapper: createWrapper(queryClient) },
       )
+
+      // Let the fee estimate finish; a SUI send waits for it.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(700)
+      })
 
       await act(async () => {
         await result.current.send()

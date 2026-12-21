@@ -132,6 +132,8 @@ describe('useEstimatedGasFee', () => {
       simulateTransaction: vi.fn(),
     } as never,
     getSenderAddress: vi.fn(),
+    senderAddress: '0xsender',
+    chain: 'sui:testnet',
     amount: '1',
     decimals: 9,
     recipientAddress: '0xrecipient',
@@ -184,7 +186,7 @@ describe('useEstimatedGasFee', () => {
     expect(simulateTransaction).toHaveBeenCalledOnce()
   })
 
-  it('yields a null fee when the sender address cannot be resolved', async () => {
+  it('fails the estimate when the sender address cannot be resolved', async () => {
     const getSenderAddress = vi.fn().mockResolvedValue(null)
 
     const { result } = renderHook(() =>
@@ -202,7 +204,7 @@ describe('useEstimatedGasFee', () => {
       expect(result.current.estimatedGasFeeLoading).toBe(false),
     )
     expect(result.current.estimatedGasFee).toBeNull()
-    expect(result.current.estimateFailed).toBe(false)
+    expect(result.current.estimateFailed).toBe(true)
     expect(mockBuildBytes).not.toHaveBeenCalled()
   })
 
@@ -241,6 +243,48 @@ describe('useEstimatedGasFee', () => {
       timeout: 2000,
     })
     expect(result.current.estimatedGasFee).toBe('sui-5000')
+  })
+
+  it('withholds the reserve as soon as the inputs change', async () => {
+    const getSenderAddress = vi.fn().mockResolvedValue('0xsender')
+    const simulateTransaction = vi
+      .fn()
+      .mockResolvedValue(txResult({ computationCost: '2000' }))
+    const suiClient = { simulateTransaction } as never
+
+    const first = {
+      amount: '1',
+      senderAddress: '0xsender',
+      chain: 'sui:testnet',
+    }
+    const { result, rerender } = renderHook(
+      (props) =>
+        useEstimatedGasFee({
+          ...baseParams,
+          ...props,
+          getSenderAddress,
+          suiClient,
+          formValidForEstimate: true,
+        }),
+      { initialProps: first },
+    )
+    const reserveIsBack = () =>
+      waitFor(() => expect(result.current.gasReserveMist).toBe('2000'), {
+        timeout: 2000,
+      })
+
+    for (const changed of [
+      { amount: '2' },
+      { senderAddress: '0xother' },
+      { chain: 'sui:devnet' },
+    ]) {
+      rerender(first)
+      await reserveIsBack()
+
+      rerender({ ...first, ...changed })
+
+      expect(result.current.gasReserveMist).toBeNull()
+    }
   })
 
   it('marks the estimate as failed when the simulation reports no gas', async () => {

@@ -6,6 +6,12 @@ import { VAULT_UNLOCK_MS } from '#/utils/constants'
 import { del, get, set } from '#/utils/indexedDbKeyval'
 import { createPinVerifier, verifyPin } from '#/utils/keys/pinVerifier'
 import { createLogger } from '#/utils/logger'
+import {
+  afterUnlockFailure,
+  toUnlockAttempts,
+  type UnlockAttempts,
+  unlockPausedMessage,
+} from '#/utils/unlockThrottle'
 import { VaultSession, type VaultSessionStorage } from '#/utils/vaultSession'
 
 const log = createLogger()
@@ -14,6 +20,50 @@ const KEYPAIR_STORAGE_KEY = 'evevault:web-ephemeral-keypair'
 const PIN_VERIFIER_STORAGE_KEY = 'evevault:web-pin-verifier'
 const ZKPROOF_STORAGE_PREFIX = 'evevault:web-zkproof:'
 const UNLOCK_EXPIRY_STORAGE_KEY = 'evevault:web-unlock-expiry'
+const UNLOCK_ATTEMPTS_STORAGE_KEY = 'evevault:web-unlock-attempts'
+
+// Wrong PINs in a row, shared by every tab of the origin.
+function readUnlockAttempts(now: number): UnlockAttempts {
+  try {
+    return toUnlockAttempts(
+      JSON.parse(localStorage.getItem(UNLOCK_ATTEMPTS_STORAGE_KEY) ?? 'null'),
+      now,
+    )
+  } catch {
+    return toUnlockAttempts(null, now)
+  }
+}
+
+// Null forgets the attempts. A browser that blocks storage keeps no count.
+function writeUnlockAttempts(attempts: UnlockAttempts | null): void {
+  try {
+    if (attempts) {
+      localStorage.setItem(
+        UNLOCK_ATTEMPTS_STORAGE_KEY,
+        JSON.stringify(attempts),
+      )
+    } else {
+      localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+    }
+  } catch (error) {
+    log.warn('[web-vault] Could not store unlock attempts', error)
+  }
+}
+
+let unlockQueue: Promise<unknown> = Promise.resolve()
+
+// Runs PIN checks one at a time, across every tab of the origin where the
+// browser has Web Locks, so each sees the failures recorded by the ones
+// before it.
+async function oneUnlockAtATime(check: () => Promise<void>): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    await navigator.locks.request(UNLOCK_ATTEMPTS_STORAGE_KEY, check)
+    return
+  }
+  const result = unlockQueue.then(check)
+  unlockQueue = result.catch(() => {})
+  return result
+}
 
 /**
  * Persists the unlock-window expiry in sessionStorage so the window survives
@@ -152,11 +202,19 @@ class WebVaultService {
       return false
     }
 
-    const pinValid = await verifyPin(pin, storedPinVerifier)
-    if (!pinValid) {
-      log.error('[web-vault] Invalid PIN')
-      throw new Error('Invalid PIN')
-    }
+    await oneUnlockAtATime(async () => {
+      const now = Date.now()
+      const attempts = readUnlockAttempts(now)
+      const pausedMs = attempts.pausedUntil - now
+      if (pausedMs > 0) throw new Error(unlockPausedMessage(pausedMs))
+
+      if (!(await verifyPin(pin, storedPinVerifier))) {
+        log.error('[web-vault] Invalid PIN')
+        writeUnlockAttempts(afterUnlockFailure(attempts, Date.now()))
+        throw new Error('Invalid PIN')
+      }
+      writeUnlockAttempts(null)
+    })
 
     // If already unlocked with valid signer, just extend the expiry
     if (this.signer && this.session.isActive()) {
@@ -242,6 +300,7 @@ class WebVaultService {
     this.session.clear()
     await del(KEYPAIR_STORAGE_KEY)
     await del(PIN_VERIFIER_STORAGE_KEY)
+    writeUnlockAttempts(null)
     log.info('[web-vault] Cleared keypair and PIN verifier')
   }
 
