@@ -1,6 +1,9 @@
+import { browser } from '@wxt-dev/browser'
 import { getTelemetryRequestHeaders } from '#/telemetry/context'
 import { timedFetch } from '#/telemetry/dependency'
 import type { ZkLoginAddressData } from '#/types/zkLogin'
+import { isExtension } from '#/utils/environment'
+import { JWT_STORAGE_KEY } from '#/utils/storageKeys'
 import { getApiContext } from './getApiContext'
 import type { GetZkLoginAddressParams } from './types'
 import { clearCachedZkLoginIdentities } from './zkLoginIdentityCache'
@@ -8,6 +11,22 @@ import { clearCachedZkLoginIdentities } from './zkLoginIdentityCache'
 // Keyed by JWT: the token uniquely identifies the user/session the address
 // is derived for.
 const cache = new Map<string, ZkLoginAddressData>()
+
+/**
+ * Each extension context (popup, background worker, approval windows) holds
+ * its own copy of this cache, salt included, and logout runs in only one of
+ * them. Logout removes the JWTs from chrome.storage.session; whichever context
+ * does that, every context drops its copy, so no address or salt outlives the
+ * session it was fetched for.
+ */
+if (isExtension() && browser?.storage?.onChanged) {
+  browser.storage.onChanged.addListener((changes, areaName) => {
+    const change = changes[JWT_STORAGE_KEY]
+    if (areaName === 'session' && change && change.newValue === undefined) {
+      cache.clear()
+    }
+  })
+}
 
 /**
  * Clear the in-memory cache of zkLogin address lookups and the extension's
