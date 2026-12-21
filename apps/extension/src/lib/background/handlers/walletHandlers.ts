@@ -1,6 +1,10 @@
 import { WalletStandardMessageTypes } from '@evevault/shared'
 import { getStoredChain } from '@evevault/shared/auth'
-import { DappError, DappErrorCode } from '@evevault/shared/types'
+import {
+  DappError,
+  DappErrorCode,
+  dappErrorCodeOf,
+} from '@evevault/shared/types'
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
@@ -290,7 +294,7 @@ async function handleApprovePopup(
       senderDocument(sender),
       action,
       message.id,
-      error instanceof DappError ? error.code : DappErrorCode.INTERNAL_ERROR,
+      dappErrorCodeOf(error),
       errorMessage,
     )
     sendResponse({

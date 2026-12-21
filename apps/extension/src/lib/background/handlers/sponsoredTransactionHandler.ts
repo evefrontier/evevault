@@ -27,7 +27,11 @@ import {
   recordCount,
   recordDuration,
 } from '@evevault/shared/telemetry'
-import { DappError, DappErrorCode } from '@evevault/shared/types'
+import {
+  DappError,
+  DappErrorCode,
+  dappErrorCodeOf,
+} from '@evevault/shared/types'
 import { createLogger, isRecord } from '@evevault/shared/utils'
 import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
@@ -85,18 +89,14 @@ function gatewayRefusalCode(httpStatus?: number): DappErrorCode | null {
 // wallet-core's refusals of the dApp's input or of the transaction it builds
 // are the dApp's request.
 function sponsoredErrorCode(error: unknown): DappErrorCode {
-  if (error instanceof DappError) return error.code
-  if (error instanceof SponsoredTransactionError) {
-    if (
-      error.code === 'invalid_input' ||
-      error.code === 'verification_failed'
-    ) {
-      return DappErrorCode.INVALID_REQUEST
-    }
-    if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
-    return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
+  if (!(error instanceof SponsoredTransactionError)) {
+    return dappErrorCodeOf(error)
   }
-  return DappErrorCode.INTERNAL_ERROR
+  if (error.code === 'invalid_input' || error.code === 'verification_failed') {
+    return DappErrorCode.INVALID_REQUEST
+  }
+  if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
+  return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
 }
 
 // The code for a failed execute. Once the signed transaction is sent it may
