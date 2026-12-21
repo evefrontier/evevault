@@ -144,11 +144,12 @@ jobs:
       - name: Build
         run: bun run build
 
-      # A failing test on the base must not hide the pull request's coverage;
-      # the reports are still written (reportOnFailure).
+      # A failing test on the base must not hide the pull request's coverage:
+      # the reports are still written (reportOnFailure), and --continue=always
+      # runs every package even when one it depends on failed.
       - name: Run tests with coverage
         continue-on-error: true
-        run: bun run test:coverage
+        run: bun run test:coverage --continue=always
 
       - name: Upload baseline coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

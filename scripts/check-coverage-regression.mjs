@@ -84,6 +84,26 @@ function byRepoPath(report) {
 
 const none = { total: 0, covered: 0 };
 
+// "packages/shared/coverage/coverage-summary.json" -> "packages/shared"
+function packageDir(reportPath) {
+  return path.dirname(path.dirname(reportPath));
+}
+
+/** Whether a path exists at ref; true when that cannot be told. */
+function existsAt(ref, repoPath) {
+  if (!ref) return true;
+  const git = (args) => {
+    try {
+      execFileSync("git", args, { stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])) return true;
+  return git(["cat-file", "-e", `${ref}:${repoPath}`]);
+}
+
 function fmtPct(pct) {
   return `${pct.toFixed(1)}%`;
 }
@@ -107,10 +127,16 @@ for (const [name, reportPath] of reports) {
     console.error(`Missing current report for ${name}: ${currentPath}`);
     process.exit(1);
   }
-  // A package the base does not have yet is all new code.
-  const baseData = fs.existsSync(basePath) ? readReport(basePath) : {};
-  if (!fs.existsSync(basePath)) {
-    console.log(`No baseline report for ${name}; all of it counts as new code`);
+  let baseData = {};
+  if (fs.existsSync(basePath)) {
+    baseData = readReport(basePath);
+  } else if (existsAt(baseRef, packageDir(reportPath))) {
+    // The base has the package but no report: the baseline run failed.
+    console.error(`Missing baseline report for ${name}: ${basePath}`);
+    process.exit(1);
+  } else {
+    // A package the base does not have yet is all new code.
+    console.log(`${name} is new; all of it counts as new code`);
   }
   const currentData = readReport(currentPath);
 
