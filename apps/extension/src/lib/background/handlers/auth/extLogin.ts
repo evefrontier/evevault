@@ -4,6 +4,7 @@ import { exchangeCodeForToken } from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
   isAvailableTenantId,
+  rehydrateDeviceStore,
   useDeviceStore,
 } from '@evevault/shared/stores'
 import {
@@ -15,6 +16,7 @@ import {
 import { isZkLoginSuiChain } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519'
+import { generateNonce } from '@mysten/sui/zklogin'
 import { type Browser, browser } from 'wxt/browser'
 import { getAuthRequest } from '@/lib/background/services/oauthService'
 import { openPopupWindow } from '@/lib/background/services/popupWindow'
@@ -60,6 +62,7 @@ export async function handleExtLogin(
   const id = ensureMessageId(message)
   const tenantId = resolveTenantId(message)
   const initialChain = getCurrentChain()
+  await refreshDeviceStoreFromStorage()
   const deviceStore = useDeviceStore.getState()
   const key = deviceStore.ephemeralKeyPairSecretKey
   const hasDeviceData =
@@ -79,7 +82,11 @@ export async function handleExtLogin(
   if (!ensureDevicePublicKey(id, initialChain)) return
 
   const currentChain = await getCurrentChainFromStorage()
-  const nonce = await getNonceForChain(id, currentChain)
+  const nonce = await getNonceForChain(
+    id,
+    currentChain,
+    keeperStatus.publicKeyBytes,
+  )
   if (!nonce) return
 
   const { authUrl, codeVerifier, state } = await getAuthRequest({
@@ -95,6 +102,20 @@ export async function handleExtLogin(
     currentChain,
     tenantId,
   })
+}
+
+/**
+ * The popup creates the vault and this chain's nonce, but this worker's store
+ * may have hydrated from storage before that. Re-read it first: the next
+ * setState here would otherwise persist the stale copy over the popup's, and
+ * the login would pay for an epoch fetch and a fresh nonce it does not need.
+ */
+async function refreshDeviceStoreFromStorage(): Promise<void> {
+  try {
+    await rehydrateDeviceStore()
+  } catch (error) {
+    log.warn('Could not re-read device store before login', error)
+  }
 }
 
 /**
@@ -244,14 +265,48 @@ function storedNonce(chain: StoredChain): string | null | undefined {
 }
 
 /**
+ * A stored nonce is reused only while its max epoch has not passed and it is
+ * still bound to the keeper's current ephemeral key (recomputed from the
+ * stored epoch and randomness). Anything else is regenerated, as before.
+ */
+function reusableStoredNonce(
+  chain: StoredChain,
+  keeperPublicKeyBytes: number[] | undefined,
+): string | null {
+  const nonce = storedNonce(chain)
+  if (!nonce || !isZkLoginSuiChain(chain)) return null
+  const entry = useDeviceStore.getState().networkData[chain]
+  if (
+    !entry?.maxEpoch ||
+    !entry.jwtRandomness ||
+    entry.maxEpochTimestampMs == null ||
+    Date.now() >= entry.maxEpochTimestampMs
+  ) {
+    return null
+  }
+  if (!keeperPublicKeyBytes?.length) return nonce
+  try {
+    const bound = generateNonce(
+      new Ed25519PublicKey(new Uint8Array(keeperPublicKeyBytes)),
+      Number(entry.maxEpoch),
+      entry.jwtRandomness,
+    )
+    return bound === nonce ? nonce : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Initializes per-chain device data on demand so extension login can recover
  * when a network was selected before nonce state existed.
  */
 async function getNonceForChain(
   id: string,
   currentChain: StoredChain,
+  keeperPublicKeyBytes?: number[],
 ): Promise<string | null> {
-  let nonce = storedNonce(currentChain)
+  let nonce = reusableStoredNonce(currentChain, keeperPublicKeyBytes)
   if (nonce) return nonce
 
   try {
@@ -267,7 +322,7 @@ async function getNonceForChain(
     return null
   }
 
-  nonce = storedNonce(currentChain)
+  nonce = storedNonce(currentChain) ?? null
   if (nonce) return nonce
 
   sendAuthError(id, {
