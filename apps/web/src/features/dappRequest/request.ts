@@ -3,7 +3,6 @@ import { parsePageUrl } from '@evevault/shared/utils'
 import { fromBase64 } from '@mysten/sui/utils'
 import { SUI_CHAINS, type SuiChain } from '@mysten/wallet-standard'
 import { WalletPostMessageChannel } from '@mysten/window-wallet-core'
-import { checkWebDappPermission } from './permissions'
 
 // The encoded request, kept for this tab so it survives a login redirect,
 // which drops the URL hash.
@@ -64,14 +63,11 @@ function planRequest(
     }
   }
 
-  const permission = checkWebDappPermission(dapp, payload.chain)
-  if (!permission.allowed) {
-    return { kind: 'reject', code: permission.code, message: permission.error }
-  }
-
+  // Whether the site is connected depends on the account, which is only
+  // known after login: the sign screen checks it.
   return {
     kind: 'sign-personal-message',
-    dapp: permission.context,
+    dapp,
     chain: payload.chain,
     address: payload.address,
     message,

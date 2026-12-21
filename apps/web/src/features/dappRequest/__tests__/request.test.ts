@@ -9,7 +9,6 @@ import {
   ADDRESS,
   APP_ORIGIN,
   APP_URL,
-  connectSite,
   encodeRequest,
   openAsPopup,
   personalMessagePayload,
@@ -69,27 +68,7 @@ describe('loadDappRequest', () => {
     expect(loadDappRequest()).toMatchObject({ ok: false })
   })
 
-  it('refuses a site that is not connected', () => {
-    openAsPopup(encodeRequest({ payload: personalMessagePayload() }))
-
-    expect(loadOk().plan).toMatchObject({
-      kind: 'reject',
-      code: DappErrorCode.NOT_CONNECTED,
-    })
-  })
-
-  it('refuses a site connected only on another network', () => {
-    connectSite(['sui:devnet'])
-    openAsPopup(encodeRequest({ payload: personalMessagePayload() }))
-
-    expect(loadOk().plan).toMatchObject({
-      kind: 'reject',
-      code: DappErrorCode.WRONG_NETWORK,
-    })
-  })
-
-  it('plans a signature for a connected site', () => {
-    connectSite()
+  it('plans a signature, leaving the connection to be checked after login', () => {
     openAsPopup(encodeRequest({ payload: personalMessagePayload() }))
 
     const { message, ...plan } = loadOk().plan as Extract<
@@ -102,7 +81,6 @@ describe('loadDappRequest', () => {
         origin: APP_ORIGIN,
         url: APP_URL,
         title: 'Test dApp',
-        connectedAt: 100,
       },
       chain: 'sui:testnet',
       address: ADDRESS,
@@ -114,7 +92,6 @@ describe('loadDappRequest', () => {
     ['an unknown chain', { chain: 'sui:moon' }],
     ['a message that is not base64', { message: '%%%' }],
   ])('refuses a signing request with %s', (_label, overrides) => {
-    connectSite()
     openAsPopup(encodeRequest({ payload: personalMessagePayload(overrides) }))
 
     expect(loadOk().plan).toMatchObject({

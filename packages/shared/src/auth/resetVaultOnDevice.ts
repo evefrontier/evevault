@@ -26,6 +26,7 @@ import {
   EVEVAULT_STORAGE_KEYS,
   EXTENSION_EXTRA_KEYS,
   SESSION_STORAGE_REDIRECT_KEY,
+  WEB_DAPP_PERMISSIONS_KEY_PREFIX,
   WEB_EXTRA_KEYS,
 } from '#/utils/storageKeys'
 import { getUserManager } from './authConfig'
@@ -40,6 +41,11 @@ async function clearWebStorage(): Promise<void> {
 
   for (const key of [...EVEVAULT_STORAGE_KEYS, ...WEB_EXTRA_KEYS]) {
     window.localStorage.removeItem(key)
+  }
+  for (const key of Object.keys(window.localStorage)) {
+    if (key.startsWith(WEB_DAPP_PERMISSIONS_KEY_PREFIX)) {
+      window.localStorage.removeItem(key)
+    }
   }
   cleanupOidcStorage()
   window.sessionStorage.removeItem(SESSION_STORAGE_REDIRECT_KEY)

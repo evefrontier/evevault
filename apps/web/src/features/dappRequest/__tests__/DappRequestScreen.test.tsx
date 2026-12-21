@@ -122,7 +122,7 @@ describe('DappRequestScreen', () => {
         reason: 'user_rejected: Declined',
       }),
     )
-    expect(localStorage.getItem('dappPermissions')).toBeNull()
+    expect(localStorage.getItem(`dappPermissions:${ADDRESS}`)).toBeNull()
   })
 
   it('approving a connect stores the site and replies with the account', async () => {
@@ -147,7 +147,9 @@ describe('DappRequestScreen', () => {
       },
     })
     expect(
-      JSON.parse(localStorage.getItem('dappPermissions') ?? '{}')[APP_ORIGIN],
+      JSON.parse(localStorage.getItem(`dappPermissions:${ADDRESS}`) ?? '{}')[
+        APP_ORIGIN
+      ],
     ).toMatchObject({ origin: APP_ORIGIN, chains: ['sui:testnet'] })
   })
 
@@ -196,6 +198,30 @@ describe('DappRequestScreen', () => {
       expect(replyOf(postMessage).reason).toMatch(/^not_connected: /),
     )
     expect(screen.queryByText('Approve')).toBeNull()
+  })
+
+  it('refuses a site connected only by another account', async () => {
+    connectSite(['sui:testnet'], `0x${'b'.repeat(64)}`)
+    const postMessage = openAsPopup(
+      encodeRequest({ payload: personalMessagePayload() }),
+    )
+    render(<DappRequestScreen />)
+
+    await waitFor(() =>
+      expect(replyOf(postMessage).reason).toMatch(/^not_connected: /),
+    )
+  })
+
+  it('refuses a site connected only on another network', async () => {
+    connectSite(['sui:devnet'])
+    const postMessage = openAsPopup(
+      encodeRequest({ payload: personalMessagePayload() }),
+    )
+    render(<DappRequestScreen />)
+
+    await waitFor(() =>
+      expect(replyOf(postMessage).reason).toMatch(/^wrong_network: /),
+    )
   })
 
   it('refuses a request the opening site does not confirm, without showing it', async () => {

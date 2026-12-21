@@ -50,9 +50,9 @@ export function resetPopup() {
   localStorage.clear()
 }
 
-export function connectSite(chains = ['sui:testnet']) {
+export function connectSite(chains = ['sui:testnet'], account = ADDRESS) {
   localStorage.setItem(
-    'dappPermissions',
+    `dappPermissions:${account}`,
     JSON.stringify({
       [APP_ORIGIN]: {
         origin: APP_ORIGIN,

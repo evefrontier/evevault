@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkWebDappPermission, grantWebDappPermission } from '../permissions'
 
-const stored = () => JSON.parse(localStorage.getItem('dappPermissions') ?? '{}')
+const ACCOUNT = `0x${'a'.repeat(64)}`
+const OTHER_ACCOUNT = `0x${'b'.repeat(64)}`
+
+const stored = (account = ACCOUNT) =>
+  JSON.parse(localStorage.getItem(`dappPermissions:${account}`) ?? '{}')
 
 afterEach(() => {
   localStorage.clear()
@@ -15,7 +19,11 @@ describe('web dApp permissions', () => {
     )
     vi.stubGlobal('navigator', { ...navigator, locks: { request } })
 
-    await grantWebDappPermission({ origin: 'https://a.example' }, 'sui:testnet')
+    await grantWebDappPermission(
+      ACCOUNT,
+      { origin: 'https://a.example' },
+      'sui:testnet',
+    )
 
     expect(request).toHaveBeenCalledWith(
       'evevault:dapp-permissions',
@@ -26,8 +34,16 @@ describe('web dApp permissions', () => {
 
   it('keeps every site when several are granted', async () => {
     await Promise.all([
-      grantWebDappPermission({ origin: 'https://a.example' }, 'sui:testnet'),
-      grantWebDappPermission({ origin: 'https://b.example' }, 'sui:testnet'),
+      grantWebDappPermission(
+        ACCOUNT,
+        { origin: 'https://a.example' },
+        'sui:testnet',
+      ),
+      grantWebDappPermission(
+        ACCOUNT,
+        { origin: 'https://b.example' },
+        'sui:testnet',
+      ),
     ])
 
     expect(Object.keys(stored()).sort()).toEqual([
@@ -35,16 +51,56 @@ describe('web dApp permissions', () => {
       'https://b.example',
     ])
     expect(
-      checkWebDappPermission({ origin: 'https://b.example' }, 'sui:testnet')
-        .allowed,
+      checkWebDappPermission(
+        ACCOUNT,
+        { origin: 'https://b.example' },
+        'sui:testnet',
+      ).allowed,
     ).toBe(true)
   })
 
   it('reads unreadable saved data as no permissions', () => {
-    localStorage.setItem('dappPermissions', '{not json')
+    localStorage.setItem(`dappPermissions:${ACCOUNT}`, '{not json')
 
     expect(
-      checkWebDappPermission({ origin: 'https://a.example' }, 'sui:testnet'),
+      checkWebDappPermission(
+        ACCOUNT,
+        { origin: 'https://a.example' },
+        'sui:testnet',
+      ),
     ).toMatchObject({ allowed: false, code: 'not_connected' })
+  })
+
+  it('keeps the sites of each account apart', async () => {
+    await grantWebDappPermission(
+      ACCOUNT,
+      { origin: 'https://a.example' },
+      'sui:testnet',
+    )
+
+    expect(
+      checkWebDappPermission(
+        OTHER_ACCOUNT,
+        { origin: 'https://a.example' },
+        'sui:testnet',
+      ),
+    ).toMatchObject({ allowed: false, code: 'not_connected' })
+    expect(stored(OTHER_ACCOUNT)).toEqual({})
+  })
+
+  it('finds an account however its address is written', async () => {
+    await grantWebDappPermission(
+      '0x' + 'A'.repeat(64),
+      { origin: 'https://a.example' },
+      'sui:testnet',
+    )
+
+    expect(
+      checkWebDappPermission(
+        ACCOUNT,
+        { origin: 'https://a.example' },
+        'sui:testnet',
+      ).allowed,
+    ).toBe(true)
   })
 })

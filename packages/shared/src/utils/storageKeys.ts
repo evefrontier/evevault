@@ -33,6 +33,9 @@ export const EXTENSION_EXTRA_KEYS = [
 /** Web localStorage key of the key that signs dApp session tokens. */
 export const DAPP_SESSION_KEY_STORAGE_KEY = 'evevault:dapp-session-key'
 
+/** Prefix of the web localStorage keys holding each account's connected dApps. */
+export const WEB_DAPP_PERMISSIONS_KEY_PREFIX = `${DAPP_PERMISSIONS_STORAGE_KEY}:`
+
 /** Web-only localStorage keys explicitly cleared on vault reset. */
 export const WEB_EXTRA_KEYS = [
   DAPP_PERMISSIONS_STORAGE_KEY,

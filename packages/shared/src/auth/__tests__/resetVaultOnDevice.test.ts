@@ -219,9 +219,14 @@ describe('resetVaultOnDevice', () => {
     vi.mocked(env.isExtension).mockReturnValue(false)
 
     const removeItem = vi.fn()
+    const localStorage = Object.assign(Object.create({ removeItem }), {
+      'dappPermissions:0xaa': '{}',
+      'dappPermissions:0xbb': '{}',
+      other: 'kept',
+    })
     Object.defineProperty(global, 'window', {
       value: {
-        localStorage: { removeItem },
+        localStorage,
         sessionStorage: { removeItem: vi.fn() },
       },
       writable: true,
@@ -229,7 +234,9 @@ describe('resetVaultOnDevice', () => {
 
     await resetVaultOnDevice()
 
-    expect(removeItem).toHaveBeenCalledWith('dappPermissions')
+    expect(removeItem).toHaveBeenCalledWith('dappPermissions:0xaa')
+    expect(removeItem).toHaveBeenCalledWith('dappPermissions:0xbb')
+    expect(removeItem).not.toHaveBeenCalledWith('other')
     expect(removeItem).toHaveBeenCalledWith('evevault:dapp-session-key')
   })
 

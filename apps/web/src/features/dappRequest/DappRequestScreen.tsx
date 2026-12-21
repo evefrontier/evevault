@@ -19,7 +19,7 @@ import type { SuiChain } from '@mysten/wallet-standard'
 import type { WalletPostMessageChannel } from '@mysten/window-wallet-core'
 import { useEffect, useState } from 'react'
 import { confirmOpener } from './handshake'
-import { grantWebDappPermission } from './permissions'
+import { checkWebDappPermission, grantWebDappPermission } from './permissions'
 import {
   type DappRequestPlan,
   loadDappRequest,
@@ -75,7 +75,7 @@ function ConnectRequest({
       chain,
       audience: dapp.origin,
     })
-    await grantWebDappPermission(dapp, chain)
+    await grantWebDappPermission(address, dapp, chain)
     replyAndClose(channel, {
       type: 'resolve',
       data: { type: 'connect', session },
@@ -94,7 +94,7 @@ function ConnectRequest({
 
 function SignMessageRequest({
   channel,
-  dapp,
+  dapp: requestDapp,
   chain: requestChain,
   address: requestAddress,
   message,
@@ -108,6 +108,7 @@ function SignMessageRequest({
   const { user } = useAuth()
   const { chain } = useContext()
   const address = profileString(user?.profile?.sui_address)
+  let dapp = requestDapp
 
   let refusal: Refusal | null = null
   if (chain !== requestChain) {
@@ -129,6 +130,13 @@ function SignMessageRequest({
     refusal = {
       code: DappErrorCode.INVALID_REQUEST,
       message: 'The requested account is not the one logged in to EVE Vault.',
+    }
+  } else if (address) {
+    const permission = checkWebDappPermission(address, dapp, requestChain)
+    if (permission.allowed) {
+      dapp = permission.context
+    } else {
+      refusal = { code: permission.code, message: permission.error }
     }
   }
 
