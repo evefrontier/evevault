@@ -1,5 +1,9 @@
 import { ZKEd25519Keypair } from '@evefrontier/wallet-core/crypto'
-import { decrypt, deriveAesKey, type HashedData } from '@evevault/shared'
+import {
+  decrypt,
+  decryptAndKeepEncryptKey,
+  type HashedData,
+} from '@evevault/shared'
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
 import type { BackgroundMessage } from '@/lib/background/types'
 import {
@@ -16,26 +20,16 @@ export function publicKeyBytes(keypair: ZKEd25519Keypair | null): number[] {
   return Array.from(keypair?.getPublicKey().toRawBytes() ?? [])
 }
 
-function saltBytesFrom(hashedSecretKey: HashedData): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(hashedSecretKey.salt), (c) => c.charCodeAt(0))
-}
-
-async function deriveSessionKey(
-  pin: string,
+/**
+ * Caches the encrypt-only key derived during vault creation as the session key
+ * (for re-encrypting rotated keys without the PIN). The key comes from the
+ * same Argon2id run that encrypted the vault secret.
+ */
+export function cacheSessionKey(
+  encryptKey: CryptoKey,
   hashedSecretKey: HashedData,
-): Promise<{ derivedKey: CryptoKey; salt: string }> {
-  const derivedKey = await deriveAesKey(pin, saltBytesFrom(hashedSecretKey), [
-    'encrypt',
-  ])
-  return { derivedKey, salt: hashedSecretKey.salt }
-}
-
-export async function cacheSessionKey(
-  pin: string,
-  hashedSecretKey: HashedData,
-): Promise<void> {
-  const sessionKey = await deriveSessionKey(pin, hashedSecretKey)
-  setSessionKey(sessionKey.derivedKey, sessionKey.salt)
+): void {
+  setSessionKey(encryptKey, hashedSecretKey.salt)
 }
 
 export async function restoreLocalnetKeyIfPresent(
@@ -66,24 +60,33 @@ export async function restoreLocalnetKeyIfPresent(
   }
 }
 
+/**
+ * Decrypts the vault secret and derives the encrypt-only session key from one
+ * Argon2id run (previously two: one in decrypt, one for the session key, over
+ * the same PIN and salt).
+ */
 export async function decryptVaultSecret(
   hashedSecretKey: HashedData,
   pin: string,
-): Promise<string> {
-  return decrypt(hashedSecretKey, pin)
+): Promise<{ secretKey: string; sessionKey: CryptoKey }> {
+  const { plaintext, encryptKey } = await decryptAndKeepEncryptKey(
+    hashedSecretKey,
+    pin,
+  )
+  return { secretKey: plaintext, sessionKey: encryptKey }
 }
 
 export async function restoreUnlockedVault(
   message: BackgroundMessage,
   secretKey: string,
+  sessionKey: CryptoKey,
   hashedSecretKey: HashedData,
   pin: string,
 ): Promise<void> {
   const keypair = ZKEd25519Keypair.fromSecretKey(secretKey)
-  const sessionKey = await deriveSessionKey(pin, hashedSecretKey)
 
   // Commit unlock state only after all required crypto setup has succeeded.
-  setSessionKey(sessionKey.derivedKey, sessionKey.salt)
+  setSessionKey(sessionKey, hashedSecretKey.salt)
   unlockVaultWithKeypair(keypair)
   await restoreLocalnetKeyIfPresent(message, pin)
 }

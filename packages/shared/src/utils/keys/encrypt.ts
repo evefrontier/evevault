@@ -15,6 +15,22 @@ export async function deriveAesKey(
   salt: Uint8Array<ArrayBuffer>,
   usage: KeyUsage[],
 ): Promise<CryptoKey> {
+  const [key] = await deriveAesKeys(pin, salt, [usage])
+  return key
+}
+
+/**
+ * Runs Argon2id once and imports the result as one non-extractable AES-GCM key
+ * per entry in `usages`. A caller that needs the same PIN-derived key for two
+ * purposes (vault unlock decrypts the stored key, then keeps an encrypt-only
+ * session key) pays for one memory-hard derivation instead of two. The key
+ * material, salt and Argon2id parameters are exactly those of deriveAesKey.
+ */
+export async function deriveAesKeys(
+  pin: string,
+  salt: Uint8Array<ArrayBuffer>,
+  usages: KeyUsage[][],
+): Promise<CryptoKey[]> {
   const rawKey = await argon2id({
     password: pin,
     salt,
@@ -28,12 +44,10 @@ export async function deriveAesKey(
     // importKey copies the bytes into the opaque CryptoKey, so once it resolves
     // we zero our copies to minimise how long raw key material lives in JS
     // memory (best-effort defense-in-depth).
-    return await cryptoApi.subtle.importKey(
-      'raw',
-      keyBytes,
-      'AES-GCM',
-      false,
-      usage,
+    return await Promise.all(
+      usages.map((usage) =>
+        cryptoApi.subtle.importKey('raw', keyBytes, 'AES-GCM', false, usage),
+      ),
     )
   } finally {
     keyBytes.fill(0)
@@ -42,22 +56,21 @@ export async function deriveAesKey(
 }
 
 export async function encrypt(string: string, pin: string) {
+  const { encrypted } = await encryptAndKeepKey(string, pin)
+  return encrypted
+}
+
+/**
+ * encrypt(), also returning the encrypt-only key it derived. The keeper caches
+ * that key as the session key for later re-encryption, which would otherwise
+ * need a second Argon2id run over the same PIN and salt.
+ */
+export async function encryptAndKeepKey(string: string, pin: string) {
   // Generate a random salt for Argon2id key derivation
   const salt = cryptoApi.getRandomValues(new Uint8Array(KDF_SALT_LENGTH))
   const aesKey = await deriveAesKey(pin, salt, ['encrypt'])
-
-  const iv = cryptoApi.getRandomValues(new Uint8Array(AES_IV_LENGTH))
-  const encryptedData = await cryptoApi.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    aesKey,
-    new TextEncoder().encode(string),
-  )
-
-  return {
-    iv: bytesToB64(iv),
-    data: bytesToB64(new Uint8Array(encryptedData)),
-    salt: bytesToB64(salt),
-  }
+  const encrypted = await encryptWithKey(string, aesKey, bytesToB64(salt))
+  return { encrypted, key: aesKey }
 }
 
 /**

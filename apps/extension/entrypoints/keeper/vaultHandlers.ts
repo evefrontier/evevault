@@ -3,7 +3,7 @@ import {
   type ZKProofData,
 } from '@evefrontier/wallet-core/crypto'
 import {
-  encrypt,
+  encryptAndKeepKey,
   encryptWithKey,
   type HashedData,
   KEEPER_EPH_SIGN_LOCKED_ERROR,
@@ -45,8 +45,13 @@ export function handleCreateKeypair(
   // Chrome keeps the response channel open only when the listener returns true.
   ;(async () => {
     try {
-      const hashedSecretKey = await encrypt(keypair.getSecretKey(), pin)
-      await cacheSessionKey(pin, hashedSecretKey)
+      // One Argon2id run: the key that encrypts the vault secret is also the
+      // session key the keeper keeps for re-encryption.
+      const { encrypted: hashedSecretKey, key } = await encryptAndKeepKey(
+        keypair.getSecretKey(),
+        pin,
+      )
+      cacheSessionKey(key, hashedSecretKey)
       unlockVaultWithKeypair(keypair)
 
       sendResponse({
@@ -72,8 +77,12 @@ export function handleUnlockVault(
 
   ;(async () => {
     let secretKey: string
+    let sessionKey: CryptoKey
     try {
-      secretKey = await decryptVaultSecret(hashedSecretKey, pin)
+      ;({ secretKey, sessionKey } = await decryptVaultSecret(
+        hashedSecretKey,
+        pin,
+      ))
     } catch (error) {
       log.error('[Keeper] Decryption failed', { error: getErrorMessage(error) })
       lockVault()
@@ -85,7 +94,13 @@ export function handleUnlockVault(
     }
 
     try {
-      await restoreUnlockedVault(message, secretKey, hashedSecretKey, pin)
+      await restoreUnlockedVault(
+        message,
+        secretKey,
+        sessionKey,
+        hashedSecretKey,
+        pin,
+      )
       sendResponse({ ok: true })
     } catch (error) {
       log.error('[Keeper] Keypair creation failed', {
