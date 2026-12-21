@@ -100,10 +100,12 @@ function sendApprovalSuccess(
     const hasRequired =
       bytes != null && signature != null && digest != null && effects != null
     if (!hasRequired) {
+      // The popup stores this result only after the transaction has run.
       sendToTab(target, {
         type: 'sign_and_execute_transaction_error',
-        code: DappErrorCode.INTERNAL_ERROR,
-        error: 'Missing required fields in sign_and_execute transaction result',
+        code: DappErrorCode.OUTCOME_UNKNOWN,
+        error:
+          'The transaction was submitted, but its result is incomplete. Check it before retrying.',
         id: messageId,
       })
     } else {

@@ -421,7 +421,7 @@ describe('handleApprovePopup', () => {
       )
     })
 
-    it('sends sign_and_execute_transaction_error when digest or effects are missing', async () => {
+    it('sends outcome_unknown when an executed result is missing digest or effects', async () => {
       const wrapped = await getWrappedListener(
         {
           id: 's3',
@@ -440,9 +440,9 @@ describe('handleApprovePopup', () => {
         7,
         {
           type: 'sign_and_execute_transaction_error',
-          code: DappErrorCode.INTERNAL_ERROR,
+          code: DappErrorCode.OUTCOME_UNKNOWN,
           error:
-            'Missing required fields in sign_and_execute transaction result',
+            'The transaction was submitted, but its result is incomplete. Check it before retrying.',
           id: 's3',
         },
         { documentId: 'doc-1' },
