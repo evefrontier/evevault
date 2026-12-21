@@ -73,15 +73,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run_id="$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+          run_ids="$(gh run list --workflow ci.yml --branch main --event push --status success --limit 10 --json databaseId --jq '.[].databaseId')"
+          if [ -z "$run_ids" ]; then
             echo "::error::No successful main run found, so coverage cannot be compared"
             exit 1
           fi
-          if ! gh run download "$run_id" --name coverage-baseline --dir coverage-baseline; then
-            echo "::error::Main run $run_id has no coverage baseline, so coverage cannot be compared"
-            exit 1
-          fi
+          for run_id in $run_ids; do
+            if gh run download "$run_id" --name coverage-baseline --dir coverage-baseline; then
+              echo "Using the coverage baseline from main run $run_id"
+              exit 0
+            fi
+          done
+          echo "::error::None of the last 10 successful main runs has a coverage baseline, so coverage cannot be compared"
+          exit 1
 
       - name: Check coverage did not drop
         if: github.event_name == 'pull_request'

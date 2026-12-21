@@ -8,6 +8,8 @@ type GasEstimateParams = {
   formValidForEstimate: boolean
   suiClient: SuiGrpcClient
   getSenderAddress: () => Promise<string | null>
+  senderAddress: string | null | undefined
+  chain: string | null | undefined
   amount: string
   decimals: number
   recipientAddress: string
@@ -21,7 +23,10 @@ type GasUsedShape = {
   nonRefundableStorageFee?: string
 }
 
-type EstimateGasMistParams = Omit<GasEstimateParams, 'formValidForEstimate'>
+type EstimateGasMistParams = Omit<
+  GasEstimateParams,
+  'formValidForEstimate' | 'senderAddress' | 'chain'
+>
 
 type SimulateResult =
   | {
@@ -54,6 +59,8 @@ export const useEstimatedGasFee = ({
   formValidForEstimate,
   suiClient,
   getSenderAddress,
+  senderAddress,
+  chain,
   amount,
   decimals,
   recipientAddress,
@@ -61,7 +68,14 @@ export const useEstimatedGasFee = ({
 }: GasEstimateParams) => {
   const [estimatedGasFee, setEstimatedGasFee] = useState<string | null>(null)
   const [gasReserve, setGasReserve] = useState<GasReserve | null>(null)
-  const inputs = [amount, decimals, recipientAddress, coinType].join('|')
+  const inputs = [
+    senderAddress,
+    chain,
+    amount,
+    decimals,
+    recipientAddress,
+    coinType,
+  ].join('|')
   const [estimateFailed, setEstimateFailed] = useState(false)
   const [estimatedGasFeeLoading, setEstimatedGasFeeLoading] = useState(false)
   const estimateRunIdRef = useRef(0)
@@ -183,7 +197,7 @@ const estimateGasFee = async ({
       setGasReserve(
         estimate?.reserve ? { mist: estimate.reserve, inputs } : null,
       )
-      setEstimateFailed(estimate !== null && !estimate.reserve)
+      setEstimateFailed(!estimate?.reserve)
     }
   } catch (err) {
     log.warn('Gas estimation failed', { err })

@@ -23,13 +23,30 @@ const UNLOCK_EXPIRY_STORAGE_KEY = 'evevault:web-unlock-expiry'
 const UNLOCK_ATTEMPTS_STORAGE_KEY = 'evevault:web-unlock-attempts'
 
 // Wrong PINs in a row, shared by every tab of the origin.
-function readUnlockAttempts(): UnlockAttempts {
+function readUnlockAttempts(now: number): UnlockAttempts {
   try {
     return toUnlockAttempts(
       JSON.parse(localStorage.getItem(UNLOCK_ATTEMPTS_STORAGE_KEY) ?? 'null'),
+      now,
     )
   } catch {
-    return toUnlockAttempts(null)
+    return toUnlockAttempts(null, now)
+  }
+}
+
+// Null forgets the attempts. A browser that blocks storage keeps no count.
+function writeUnlockAttempts(attempts: UnlockAttempts | null): void {
+  try {
+    if (attempts) {
+      localStorage.setItem(
+        UNLOCK_ATTEMPTS_STORAGE_KEY,
+        JSON.stringify(attempts),
+      )
+    } else {
+      localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+    }
+  } catch (error) {
+    log.warn('[web-vault] Could not store unlock attempts', error)
   }
 }
 
@@ -186,18 +203,17 @@ class WebVaultService {
     }
 
     await oneUnlockAtATime(async () => {
-      const pausedMs = readUnlockAttempts().pausedUntil - Date.now()
+      const now = Date.now()
+      const attempts = readUnlockAttempts(now)
+      const pausedMs = attempts.pausedUntil - now
       if (pausedMs > 0) throw new Error(unlockPausedMessage(pausedMs))
 
       if (!(await verifyPin(pin, storedPinVerifier))) {
         log.error('[web-vault] Invalid PIN')
-        localStorage.setItem(
-          UNLOCK_ATTEMPTS_STORAGE_KEY,
-          JSON.stringify(afterUnlockFailure(readUnlockAttempts(), Date.now())),
-        )
+        writeUnlockAttempts(afterUnlockFailure(attempts, Date.now()))
         throw new Error('Invalid PIN')
       }
-      localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+      writeUnlockAttempts(null)
     })
 
     // If already unlocked with valid signer, just extend the expiry
@@ -284,7 +300,7 @@ class WebVaultService {
     this.session.clear()
     await del(KEYPAIR_STORAGE_KEY)
     await del(PIN_VERIFIER_STORAGE_KEY)
-    localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+    writeUnlockAttempts(null)
     log.info('[web-vault] Cleared keypair and PIN verifier')
   }
 

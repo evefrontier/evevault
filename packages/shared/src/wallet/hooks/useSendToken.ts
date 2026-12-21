@@ -162,6 +162,8 @@ export function useSendToken({
     formValidForEstimate,
     suiClient,
     getSenderAddress,
+    senderAddress: effectiveSenderAddress,
+    chain,
     amount,
     decimals,
     recipientAddress,

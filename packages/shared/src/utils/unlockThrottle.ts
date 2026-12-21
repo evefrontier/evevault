@@ -6,12 +6,15 @@ const MAX_PAUSE_MS = 15 * 60_000
 
 export type UnlockAttempts = { failures: number; pausedUntil: number }
 
-/** Reads stored attempts; anything missing or malformed counts as none. */
-export function toUnlockAttempts(stored: unknown): UnlockAttempts {
+/**
+ * Reads stored attempts; anything missing or malformed counts as none. A pause
+ * never ends later than the longest pause counted from `now`.
+ */
+export function toUnlockAttempts(stored: unknown, now: number): UnlockAttempts {
   const value = (stored ?? {}) as Partial<UnlockAttempts>
   return {
     failures: Number(value.failures) || 0,
-    pausedUntil: Number(value.pausedUntil) || 0,
+    pausedUntil: Math.min(Number(value.pausedUntil) || 0, now + MAX_PAUSE_MS),
   }
 }
 

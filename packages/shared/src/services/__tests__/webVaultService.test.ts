@@ -318,6 +318,37 @@ describe('WebVaultService', () => {
       await expect(webVaultService.unlock(testPin)).resolves.toBe(true)
     })
 
+    it('cuts a stored pause down to 15 minutes', async () => {
+      localStorage.setItem(
+        'evevault:web-unlock-attempts',
+        JSON.stringify({ failures: 9, pausedUntil: Date.now() + 86_400_000 }),
+      )
+
+      await expect(webVaultService.unlock(testPin)).rejects.toThrow(
+        'Too many incorrect PIN attempts. Try again in 15 minutes.',
+      )
+    })
+
+    it('unlocks with the correct PIN when attempts cannot be stored', async () => {
+      const blocked = () => {
+        throw new DOMException('blocked', 'SecurityError')
+      }
+      vi.stubGlobal('localStorage', {
+        getItem: blocked,
+        setItem: blocked,
+        removeItem: blocked,
+      })
+
+      try {
+        await expect(webVaultService.unlock('wrongpin')).rejects.toThrow(
+          'Invalid PIN',
+        )
+        await expect(webVaultService.unlock(testPin)).resolves.toBe(true)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('rejects a wrong PIN even when already unlocked', async () => {
       // Regression: unlock(wrongPin) must not succeed (nor extend the session)
       // just because a session is already active.

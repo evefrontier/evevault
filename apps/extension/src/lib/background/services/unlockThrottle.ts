@@ -9,17 +9,18 @@ import { browser } from 'wxt/browser'
 
 export { FREE_UNLOCK_ATTEMPTS }
 
-async function readAttempts(): Promise<UnlockAttempts> {
+async function readAttempts(now: number): Promise<UnlockAttempts> {
   return toUnlockAttempts(
     (await browser.storage.local.get(UNLOCK_ATTEMPTS_STORAGE_KEY))[
       UNLOCK_ATTEMPTS_STORAGE_KEY
     ],
+    now,
   )
 }
 
 /** Milliseconds until another unlock may be tried; 0 when unlocking is allowed. */
 export async function unlockPausedForMs(now = Date.now()): Promise<number> {
-  return Math.max(0, (await readAttempts()).pausedUntil - now)
+  return Math.max(0, (await readAttempts(now)).pausedUntil - now)
 }
 
 /**
@@ -29,7 +30,7 @@ export async function unlockPausedForMs(now = Date.now()): Promise<number> {
 export async function recordUnlockFailure(now = Date.now()): Promise<void> {
   await browser.storage.local.set({
     [UNLOCK_ATTEMPTS_STORAGE_KEY]: afterUnlockFailure(
-      await readAttempts(),
+      await readAttempts(now),
       now,
     ),
   })

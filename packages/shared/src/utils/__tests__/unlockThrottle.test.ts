@@ -7,17 +7,29 @@ import {
 } from '#/utils/unlockThrottle'
 
 const fail = (times: number, now = 0) => {
-  let attempts = toUnlockAttempts(undefined)
+  let attempts = toUnlockAttempts(undefined, now)
   for (let i = 0; i < times; i++) attempts = afterUnlockFailure(attempts, now)
   return attempts
 }
 
 describe('unlock throttle', () => {
   it('reads missing or malformed attempts as none', () => {
-    expect(toUnlockAttempts(null)).toEqual({ failures: 0, pausedUntil: 0 })
-    expect(toUnlockAttempts({ failures: 'x', pausedUntil: {} })).toEqual({
+    expect(toUnlockAttempts(null, 0)).toEqual({ failures: 0, pausedUntil: 0 })
+    expect(toUnlockAttempts({ failures: 'x', pausedUntil: {} }, 0)).toEqual({
       failures: 0,
       pausedUntil: 0,
+    })
+  })
+
+  it('cuts a stored pause down to 15 minutes from now', () => {
+    const stored = { failures: 9, pausedUntil: 1000 + 24 * 3_600_000 }
+    expect(toUnlockAttempts(stored, 1000)).toEqual({
+      failures: 9,
+      pausedUntil: 901_000,
+    })
+    expect(toUnlockAttempts({ failures: 9, pausedUntil: 5000 }, 1000)).toEqual({
+      failures: 9,
+      pausedUntil: 5000,
     })
   })
 
