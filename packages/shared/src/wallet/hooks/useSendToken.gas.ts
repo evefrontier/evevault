@@ -37,10 +37,14 @@ type EstimateGasFeeTaskParams = EstimateGasMistParams & {
   runId: number
   estimateRunIdRef: { current: number }
   setEstimatedGasFee: (value: string | null) => void
-  setGasReserveMist: (value: string | null) => void
+  inputs: string
+  setGasReserve: (value: GasReserve | null) => void
   setEstimateFailed: (value: boolean) => void
   setEstimatedGasFeeLoading: (value: boolean) => void
 }
+
+// A reserve and the form inputs it was simulated for.
+type GasReserve = { mist: string; inputs: string }
 
 const log = createLogger()
 const ESTIMATE_DEBOUNCE_MS = 600
@@ -56,7 +60,8 @@ export const useEstimatedGasFee = ({
   coinType,
 }: GasEstimateParams) => {
   const [estimatedGasFee, setEstimatedGasFee] = useState<string | null>(null)
-  const [gasReserveMist, setGasReserveMist] = useState<string | null>(null)
+  const [gasReserve, setGasReserve] = useState<GasReserve | null>(null)
+  const inputs = [amount, decimals, recipientAddress, coinType].join('|')
   const [estimateFailed, setEstimateFailed] = useState(false)
   const [estimatedGasFeeLoading, setEstimatedGasFeeLoading] = useState(false)
   const estimateRunIdRef = useRef(0)
@@ -64,7 +69,7 @@ export const useEstimatedGasFee = ({
   useEffect(() => {
     if (!formValidForEstimate || !suiClient) {
       setEstimatedGasFee(null)
-      setGasReserveMist(null)
+      setGasReserve(null)
       setEstimateFailed(false)
       setEstimatedGasFeeLoading(false)
       return
@@ -76,7 +81,8 @@ export const useEstimatedGasFee = ({
         runId,
         estimateRunIdRef,
         setEstimatedGasFee,
-        setGasReserveMist,
+        inputs,
+        setGasReserve,
         setEstimateFailed,
         setEstimatedGasFeeLoading,
         getSenderAddress,
@@ -97,12 +103,14 @@ export const useEstimatedGasFee = ({
     decimals,
     recipientAddress,
     coinType,
+    inputs,
   ])
 
   return {
     estimatedGasFee,
     estimatedGasFeeLoading,
-    gasReserveMist,
+    // Null until the estimate for the current inputs is back.
+    gasReserveMist: gasReserve?.inputs === inputs ? gasReserve.mist : null,
     estimateFailed,
   }
 }
@@ -139,7 +147,8 @@ const estimateGasFee = async ({
   runId,
   estimateRunIdRef,
   setEstimatedGasFee,
-  setGasReserveMist,
+  inputs,
+  setGasReserve,
   setEstimateFailed,
   setEstimatedGasFeeLoading,
   getSenderAddress,
@@ -151,7 +160,7 @@ const estimateGasFee = async ({
 }: EstimateGasFeeTaskParams) => {
   setEstimatedGasFeeLoading(true)
   setEstimatedGasFee(null)
-  setGasReserveMist(null)
+  setGasReserve(null)
   setEstimateFailed(false)
   const isCurrent = () => runId === estimateRunIdRef.current
 
@@ -171,7 +180,9 @@ const estimateGasFee = async ({
       estimate?.fee ?? null,
     )
     if (isCurrent()) {
-      setGasReserveMist(estimate?.reserve ?? null)
+      setGasReserve(
+        estimate?.reserve ? { mist: estimate.reserve, inputs } : null,
+      )
       setEstimateFailed(estimate !== null && !estimate.reserve)
     }
   } catch (err) {

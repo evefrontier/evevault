@@ -202,16 +202,19 @@ export function useSendToken({
     amount,
   ])
 
-  const canSend = canSendToken({
-    isNetworkReady,
-    isAuthenticated,
-    isWalletUnlocked,
-    hasBalance,
-    hasGas,
-    leavesSuiForFees: suiSendLeavesFees,
-    isValidRecipient,
-    isValidAmount,
-  })
+  // A SUI send waits for the fee estimate of the current inputs.
+  const canSend =
+    canSendToken({
+      isNetworkReady,
+      isAuthenticated,
+      isWalletUnlocked,
+      hasBalance,
+      hasGas,
+      leavesSuiForFees: suiSendLeavesFees,
+      isValidRecipient,
+      isValidAmount,
+    }) &&
+    (!isSuiCoinType(coinType) || gasReserveMist !== null)
 
   const suiForGasWarning =
     !suiBalanceLoading && !isSuiCoinType(coinType) && hasZeroSui

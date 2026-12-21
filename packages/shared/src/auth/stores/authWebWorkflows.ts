@@ -2,7 +2,7 @@ import type { SuiChain } from '@mysten/wallet-standard'
 import { User, type UserManager } from 'oidc-client-ts'
 import { userToJwtResponse } from '#/auth/userToJwtResponse'
 import { resolveExpiresAt } from '#/auth/utils/authStoreUtils'
-import { verifyIdTokenForTenant } from '#/auth/verifyJwt'
+import { isIdTokenRejection, verifyIdTokenForTenant } from '#/auth/verifyJwt'
 import { useDeviceStore } from '#/stores'
 import { getCurrentTenantId, OAuthTenantSessionKey } from '#/stores/tenantStore'
 import {
@@ -54,7 +54,22 @@ async function renewWebSession(
     }
 
     if (renewedUser.id_token) {
-      await verifyIdTokenForTenant(renewedUser.id_token, getCurrentTenantId())
+      try {
+        await verifyIdTokenForTenant(renewedUser.id_token, getCurrentTenantId())
+      } catch (error) {
+        // signinSilent already stored the renewed user. A rejected token is
+        // removed. When the keys or discovery document could not be fetched,
+        // the expired user is stored again with the renewed refresh token, so
+        // the next start renews and verifies again.
+        if (isIdTokenRejection(error)) {
+          await webUserManager.removeUser()
+        } else {
+          webUser.refresh_token =
+            renewedUser.refresh_token ?? webUser.refresh_token
+          await webUserManager.storeUser(webUser)
+        }
+        throw error
+      }
     }
 
     return persistEnrichedUser(new User(renewedUser), webUserManager)

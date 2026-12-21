@@ -243,6 +243,33 @@ describe('useEstimatedGasFee', () => {
     expect(result.current.estimatedGasFee).toBe('sui-5000')
   })
 
+  it('withholds the reserve as soon as the inputs change', async () => {
+    const getSenderAddress = vi.fn().mockResolvedValue('0xsender')
+    const simulateTransaction = vi
+      .fn()
+      .mockResolvedValue(txResult({ computationCost: '2000' }))
+    const suiClient = { simulateTransaction } as never
+
+    const { result, rerender } = renderHook(
+      ({ amount }) =>
+        useEstimatedGasFee({
+          ...baseParams,
+          amount,
+          getSenderAddress,
+          suiClient,
+          formValidForEstimate: true,
+        }),
+      { initialProps: { amount: '1' } },
+    )
+    await waitFor(() => expect(result.current.gasReserveMist).toBe('2000'), {
+      timeout: 2000,
+    })
+
+    rerender({ amount: '2' })
+
+    expect(result.current.gasReserveMist).toBeNull()
+  })
+
   it('marks the estimate as failed when the simulation reports no gas', async () => {
     const getSenderAddress = vi.fn().mockResolvedValue('0xsender')
     const simulateTransaction = vi.fn().mockResolvedValue(txResult(undefined))

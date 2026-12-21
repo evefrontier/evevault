@@ -1,4 +1,5 @@
 import { createLogger, KeeperMessageTypes } from '@evevault/shared'
+import { unlockPausedMessage } from '@evevault/shared/utils'
 import type { Browser } from 'wxt/browser'
 import { keeperHost } from '@/lib/background/keeper/keeperHost'
 import {
@@ -46,13 +47,6 @@ async function forwardToKeeper(
   return true
 }
 
-function formatPause(ms: number): string {
-  const seconds = Math.ceil(ms / 1000)
-  if (seconds < 60) return `${seconds} second${seconds === 1 ? '' : 's'}`
-  const minutes = Math.ceil(seconds / 60)
-  return `${minutes} minute${minutes === 1 ? '' : 's'}`
-}
-
 let unlockQueue: Promise<void> = Promise.resolve()
 
 /**
@@ -89,7 +83,7 @@ export async function handleUnlockVault(
     if (pausedMs > 0) {
       sendResponse({
         ok: false,
-        error: `Too many incorrect PIN attempts. Try again in ${formatPause(pausedMs)}.`,
+        error: unlockPausedMessage(pausedMs),
       })
       return true
     }

@@ -255,6 +255,38 @@ describe('WebVaultService', () => {
       )
     })
 
+    it('pauses unlocking after five wrong PINs in a row', async () => {
+      for (let i = 0; i < 5; i++) {
+        await expect(webVaultService.unlock('wrongpin')).rejects.toThrow(
+          'Invalid PIN',
+        )
+      }
+
+      await expect(webVaultService.unlock(testPin)).rejects.toThrow(
+        'Too many incorrect PIN attempts. Try again in 30 seconds.',
+      )
+      expect(webVaultService.isUnlocked()).toBe(false)
+    })
+
+    it('forgets wrong PINs after a correct one', async () => {
+      for (let i = 0; i < 4; i++) {
+        await expect(webVaultService.unlock('wrongpin')).rejects.toThrow()
+      }
+      await webVaultService.unlock(testPin)
+      webVaultService.lock()
+
+      await expect(webVaultService.unlock('wrongpin')).rejects.toThrow(
+        'Invalid PIN',
+      )
+      await expect(webVaultService.unlock(testPin)).resolves.toBe(true)
+    })
+
+    it('ignores a malformed attempts record', async () => {
+      localStorage.setItem('evevault:web-unlock-attempts', '{not json')
+
+      await expect(webVaultService.unlock(testPin)).resolves.toBe(true)
+    })
+
     it('rejects a wrong PIN even when already unlocked', async () => {
       // Regression: unlock(wrongPin) must not succeed (nor extend the session)
       // just because a session is already active.

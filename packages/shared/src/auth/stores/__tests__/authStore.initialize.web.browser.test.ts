@@ -196,21 +196,42 @@ describe('authStore.initialize() (web path)', () => {
       expect(useAuthStore.getState().loading).toBe(false)
     })
 
-    it('sets user to null when the refreshed id_token fails signature verification', async () => {
+    it('removes the stored session when the refreshed id_token is rejected', async () => {
       const refreshed = makeUser({
         id_token: makeJwt({ sub: 'user-1', iat: 2000, exp: FUTURE }),
       })
       h.mockGetUser.mockResolvedValue(makeUser())
       h.mockSigninSilent.mockResolvedValue(refreshed)
-      h.mockVerifyIdTokenForTenant.mockRejectedValue(
-        new Error('signature verification failed'),
-      )
+      const rejection = new Error('signature verification failed')
+      rejection.name = 'JWSSignatureVerificationFailed'
+      h.mockVerifyIdTokenForTenant.mockRejectedValue(rejection)
 
       await useAuthStore.getState().initialize()
 
       expect(useAuthStore.getState().user).toBeNull()
       expect(useAuthStore.getState().loading).toBe(false)
+      expect(h.mockRemoveUser).toHaveBeenCalledOnce()
       expect(h.mockStoreUser).not.toHaveBeenCalled()
+      expect(h.mockEnrichUser).not.toHaveBeenCalled()
+    })
+
+    it('keeps the expired session with the renewed refresh token when the keys cannot be fetched', async () => {
+      const expired = makeUser()
+      const refreshed = makeUser({
+        id_token: makeJwt({ sub: 'user-1', iat: 2000, exp: FUTURE }),
+        refresh_token: 'renewed-refresh-token',
+      })
+      h.mockGetUser.mockResolvedValue(expired)
+      h.mockSigninSilent.mockResolvedValue(refreshed)
+      h.mockVerifyIdTokenForTenant.mockRejectedValue(new Error('fetch failed'))
+
+      await useAuthStore.getState().initialize()
+
+      expect(useAuthStore.getState().user).toBeNull()
+      expect(h.mockRemoveUser).not.toHaveBeenCalled()
+      expect(h.mockStoreUser).toHaveBeenCalledExactlyOnceWith(expired)
+      expect(expired.refresh_token).toBe('renewed-refresh-token')
+      expect(expired.id_token).not.toBe(refreshed.id_token)
       expect(h.mockEnrichUser).not.toHaveBeenCalled()
     })
   })

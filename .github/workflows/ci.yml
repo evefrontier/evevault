@@ -70,23 +70,21 @@ jobs:
 
       - name: Download latest main coverage baseline
         if: github.event_name == 'pull_request'
-        id: download-baseline
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           run_id="$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
-            echo "No successful main run found, skipping baseline check"
-            exit 0
+            echo "::error::No successful main run found, so coverage cannot be compared"
+            exit 1
           fi
-          if ! gh run download "$run_id" --name coverage-baseline --dir coverage-baseline 2>/dev/null; then
-            echo "No coverage baseline artifact on latest main run, skipping baseline check"
-            exit 0
+          if ! gh run download "$run_id" --name coverage-baseline --dir coverage-baseline; then
+            echo "::error::Main run $run_id has no coverage baseline, so coverage cannot be compared"
+            exit 1
           fi
-          echo "has-baseline=true" >> "$GITHUB_OUTPUT"
 
       - name: Check coverage did not drop
-        if: github.event_name == 'pull_request' && steps.download-baseline.outputs.has-baseline == 'true'
+        if: github.event_name == 'pull_request'
         run: node scripts/check-coverage-regression.mjs coverage-baseline .
 
       - name: Report @evevault/shared coverage
