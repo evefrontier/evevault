@@ -1,8 +1,8 @@
 // @vitest-environment node
 
 import { SignJWT } from 'jose'
-import { describe, expect, it } from 'vitest'
-import { getApiContext } from '#/auth/getApiContext'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getApiContext, warmApiConnection } from '#/auth/getApiContext'
 
 const HS256_SECRET = new TextEncoder().encode(
   'unit-test-hs256-secret-32-chars!!',
@@ -101,5 +101,37 @@ describe('getApiContext', () => {
       tier: '../attacker',
     })
     expect(() => getApiContext(token)).toThrow(/invalid tier/i)
+  })
+})
+
+describe('warmApiConnection', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends a HEAD request without credentials to the tier API host', () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(null, { status: 405 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    warmApiConnection('live')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.live.pub.evefrontier.com/auth/zklogin',
+      { method: 'HEAD', cache: 'no-store' },
+    )
+  })
+
+  it('ignores a failed request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('offline'))),
+    )
+
+    expect(() => warmApiConnection('uat')).not.toThrow()
+    // An unhandled rejection here would fail the run.
+    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 })

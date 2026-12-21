@@ -20,7 +20,11 @@ vi.mock('#/telemetry/record', () => ({
   recordDuration: vi.fn(),
 }))
 
-import { isIdTokenRejection, verifyIdTokenForTenant } from '#/auth/verifyJwt'
+import {
+  isIdTokenRejection,
+  prefetchIdTokenVerification,
+  verifyIdTokenForTenant,
+} from '#/auth/verifyJwt'
 import { getTenantConfig } from '#/utils/tenantConfig'
 
 const KID = 'test-kid'
@@ -115,6 +119,71 @@ describe('verifyIdTokenForTenant', () => {
     const token = await signToken()
     const payload = await verifyIdTokenForTenant(token, 'stillness' as never)
     expect(payload.sub).toBe('user-1')
+  })
+
+  describe('after prefetchIdTokenVerification', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
+    const fetchedUrls = () =>
+      vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+
+    it('fetches discovery and signing keys up front, and verification reuses them', async () => {
+      prefetchIdTokenVerification('stillness' as never)
+      await vi.waitFor(() => {
+        expect(fetchedUrls()).toEqual(
+          expect.arrayContaining([
+            `${SERVER_URL}/.well-known/openid-configuration`,
+            `${SERVER_URL}/.well-known/jwks.json`,
+          ]),
+        )
+      })
+      await settle()
+
+      const token = await signToken()
+      const payload = await verifyIdTokenForTenant(token, 'stillness' as never)
+
+      expect(payload.sub).toBe('user-1')
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not refetch documents it already has', async () => {
+      prefetchIdTokenVerification('stillness' as never)
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      await settle()
+
+      prefetchIdTokenVerification('stillness' as never)
+      await settle()
+
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not keep a failed prefetch: verification fetches again', async () => {
+      vi.mocked(fetch)
+        .mockImplementationOnce(() => Promise.reject(new Error('offline')))
+        .mockImplementationOnce(() => Promise.reject(new Error('offline')))
+
+      prefetchIdTokenVerification('stillness' as never)
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      await settle()
+
+      const token = await signToken()
+      const payload = await verifyIdTokenForTenant(token, 'stillness' as never)
+
+      expect(payload.sub).toBe('user-1')
+      expect(fetch).toHaveBeenCalledTimes(4)
+    })
+
+    it('still rejects a token signed with a key not in the prefetched JWKS', async () => {
+      prefetchIdTokenVerification('stillness' as never)
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      await settle()
+
+      const { privateKey: otherKey } = await generateKeyPair('RS256')
+      const token = await signToken({ key: otherKey })
+
+      await expect(
+        verifyIdTokenForTenant(token, 'stillness' as never),
+      ).rejects.toThrow()
+    })
   })
 
   it('times the discovery and signing-key requests as auth_provider', async () => {
