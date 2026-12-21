@@ -71,17 +71,24 @@ const completeOAuthCallback = async (
     verifyIdTokenForTenant(idToken, tenantId),
   )
 
-  // Get zkLogin address
-  const { salt, address } = await withLoginStep('zklogin_address', () =>
-    getZkLoginAddress({ jwt: idToken }),
+  // Get zkLogin address and public key
+  const { salt, address, publicKey } = await withLoginStep(
+    'zklogin_address',
+    () => getZkLoginAddress({ jwt: idToken }),
   )
 
-  // Update user profile with zkLogin address.
+  // Update user profile with zkLogin address and public key (dApp connects
+  // return both).
   // salt is kept in-memory (Zustand) for signing but stripped from sessionStorage
   // so it never sits in browser-accessible storage.
   const updatedUser = new User({
     ...user,
-    profile: { ...user.profile, sui_address: address, salt },
+    profile: {
+      ...user.profile,
+      sui_address: address,
+      sui_public_key: publicKey,
+      salt,
+    },
   })
 
   const { salt: _s, ...profileWithoutSalt } = updatedUser.profile as Record<

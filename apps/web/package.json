@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@evevault/shared": "workspace:*",
+    "@mysten/window-wallet-core": "0.4.1",
     "@tanstack/react-query": "^5.102.8",
     "@tanstack/react-router": "^1.170.36",
     "jose": "6.0.12",
