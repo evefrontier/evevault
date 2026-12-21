@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   },
   signResult: null as null | Record<string, unknown>,
   confirmed: true,
+  switchTenantAndReload: vi.fn(),
 }))
 
 vi.mock('../handshake', () => ({
@@ -27,6 +28,7 @@ vi.mock('../handshake', () => ({
 }))
 
 vi.mock('@evevault/shared', () => ({
+  switchTenantAndReload: mocks.switchTenantAndReload,
   LockScreen: ({ onResetComplete }: { onResetComplete?: () => void }) => (
     <div>
       Lock screen
@@ -105,11 +107,32 @@ beforeEach(() => {
   mocks.user = loggedIn
   mocks.signResult = null
   mocks.confirmed = true
+  mocks.switchTenantAndReload.mockReset()
 })
 
 afterEach(resetPopup)
 
 describe('DappRequestScreen', () => {
+  it('offers a server to log in to while logged out', async () => {
+    mocks.user = null
+    openAsPopup(encodeRequest())
+    render(<DappRequestScreen />)
+
+    await screen.findByText('connect')
+    fireEvent.click(screen.getByRole('button', { name: 'Tenant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Liminality' }))
+
+    expect(mocks.switchTenantAndReload).toHaveBeenCalledWith('liminality')
+  })
+
+  it('hides the server picker once logged in', async () => {
+    openAsPopup(encodeRequest())
+    render(<DappRequestScreen />)
+
+    await screen.findByText('connect')
+    expect(screen.queryByRole('button', { name: 'Tenant' })).toBeNull()
+  })
+
   it('declining a connect returns user_rejected', async () => {
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
@@ -317,6 +340,19 @@ describe('DappRequestScreen', () => {
     })
 
     it('returns wrong_network when EVE Vault is on another network', async () => {
+      mocks.chain = 'sui:devnet'
+      const postMessage = openAsPopup(
+        encodeRequest({ payload: personalMessagePayload() }),
+      )
+      render(<DappRequestScreen />)
+
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toMatch(/^wrong_network: /),
+      )
+    })
+
+    it('returns wrong_network before a login, since a server has no network', async () => {
+      mocks.user = null
       mocks.chain = 'sui:devnet'
       const postMessage = openAsPopup(
         encodeRequest({ payload: personalMessagePayload() }),
