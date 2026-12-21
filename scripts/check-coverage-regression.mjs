@@ -1,10 +1,13 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-const [baseRoot, currentRoot] = process.argv.slice(2);
+const [baseRoot, currentRoot, baseRef] = process.argv.slice(2);
 
 if (!baseRoot || !currentRoot) {
-  console.error("Usage: check-coverage-regression.mjs <baseRoot> <currentRoot>");
+  console.error(
+    "Usage: check-coverage-regression.mjs <baseRoot> <currentRoot> [baseRef]",
+  );
   process.exit(1);
 }
 
@@ -15,7 +18,11 @@ const reports = [
 ];
 
 const metrics = ["lines", "statements", "functions", "branches"];
+// Extra uncovered lines (or statements, functions, branches) any file may gain.
 const tolerance = Number(process.env.UNCOVERED_TOLERANCE ?? 3);
+// Share of the lines a file gains that may be left uncovered: 0.2 asks for
+// 80% coverage of new code, and of new files, on top of the tolerance.
+const newUncoveredShare = Number(process.env.NEW_UNCOVERED_SHARE ?? 0.2);
 
 /**
  * Strip the machine-specific absolute prefix from a coverage path, leaving a
@@ -30,6 +37,53 @@ function repoRelative(absPath) {
   return absPath;
 }
 
+/**
+ * Files renamed since baseRef, new path -> old path, so a moved file is
+ * compared with its old self and not judged as new code. Empty without a
+ * baseRef or when git cannot tell.
+ */
+function renamesSince(ref) {
+  const renames = new Map();
+  if (!ref) return renames;
+  try {
+    const out = execFileSync(
+      "git",
+      ["diff", "--name-status", "-M", "-z", ref, "HEAD", "--"],
+      { encoding: "utf8" },
+    );
+    const fields = out.split("\0");
+    for (let i = 0; i < fields.length; ) {
+      const status = fields[i];
+      if (!status) break;
+      if (status.startsWith("R") || status.startsWith("C")) {
+        renames.set(fields[i + 2], fields[i + 1]);
+        i += 3;
+      } else {
+        i += 2;
+      }
+    }
+  } catch (error) {
+    console.warn(
+      `Could not read renames since ${ref}; moved files count as new: ${error.message}`,
+    );
+  }
+  return renames;
+}
+
+function readReport(file) {
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function byRepoPath(report) {
+  const files = new Map();
+  for (const [p, v] of Object.entries(report)) {
+    if (p !== "total") files.set(repoRelative(p), v);
+  }
+  return files;
+}
+
+const none = { total: 0, covered: 0 };
+
 function fmtPct(pct) {
   return `${pct.toFixed(1)}%`;
 }
@@ -40,6 +94,8 @@ function fmtDelta(delta) {
   return `${sign}${delta.toFixed(1)}%`;
 }
 
+const renames = renamesSince(baseRef);
+
 let overallFailed = false;
 const summaryRows = [];
 
@@ -47,51 +103,52 @@ for (const [name, reportPath] of reports) {
   const basePath = path.join(baseRoot, reportPath);
   const currentPath = path.join(currentRoot, reportPath);
 
-  if (!fs.existsSync(basePath)) {
-    console.error(`Missing baseline report for ${name}: ${basePath}`);
-    process.exit(1);
-  }
   if (!fs.existsSync(currentPath)) {
     console.error(`Missing current report for ${name}: ${currentPath}`);
     process.exit(1);
   }
-
-  const baseData = JSON.parse(fs.readFileSync(basePath, "utf8"));
-  const currentData = JSON.parse(fs.readFileSync(currentPath, "utf8"));
-
-  // Index current report by repo-relative path so absolute-path differences
-  // between the baseline run and this run don't cause false misses.
-  const currentByRel = {};
-  for (const [p, v] of Object.entries(currentData)) {
-    if (p !== "total") currentByRel[repoRelative(p)] = v;
+  // A package the base does not have yet is all new code.
+  const baseData = fs.existsSync(basePath) ? readReport(basePath) : {};
+  if (!fs.existsSync(basePath)) {
+    console.log(`No baseline report for ${name}; all of it counts as new code`);
   }
+  const currentData = readReport(currentPath);
 
+  const baseByRel = byRepoPath(baseData);
   const regressions = [];
 
-  for (const [filePath, baseMetrics] of Object.entries(baseData)) {
-    if (filePath === "total") continue;
-
-    const rel = repoRelative(filePath);
-    const currentMetrics = currentByRel[rel];
-    if (!currentMetrics) continue; // file deleted or renamed — not a regression
+  // Every file the pull request has, so new files are checked too. Files
+  // only the base has were deleted or renamed and are not regressions.
+  for (const [rel, currentMetrics] of byRepoPath(currentData)) {
+    const baseMetrics =
+      baseByRel.get(rel) ?? baseByRel.get(renames.get(rel)) ?? {};
 
     for (const metric of metrics) {
-      const baseUncovered =
-        baseMetrics[metric].total - baseMetrics[metric].covered;
-      const currentUncovered =
-        currentMetrics[metric].total - currentMetrics[metric].covered;
+      const base = baseMetrics[metric] ?? none;
+      const current = currentMetrics[metric];
+      const baseUncovered = base.total - base.covered;
+      const currentUncovered = current.total - current.covered;
+      const added = Math.max(0, current.total - base.total);
+      const allowed = tolerance + Math.ceil(newUncoveredShare * added);
 
-      if (currentUncovered > baseUncovered + tolerance) {
-        regressions.push({ rel, metric, baseUncovered, currentUncovered });
+      if (currentUncovered > baseUncovered + allowed) {
+        regressions.push({
+          rel,
+          metric,
+          baseUncovered,
+          currentUncovered,
+          added,
+          allowed,
+        });
       }
     }
   }
 
   if (regressions.length > 0) {
     console.error(`\n❌ ${name}: coverage regression detected`);
-    for (const { rel, metric, baseUncovered, currentUncovered } of regressions) {
+    for (const r of regressions) {
       console.error(
-        `   ${rel}\n     ${metric}: ${baseUncovered} uncovered → ${currentUncovered} uncovered (+${currentUncovered - baseUncovered})`,
+        `   ${r.rel}\n     ${r.metric}: ${r.baseUncovered} uncovered → ${r.currentUncovered} uncovered (+${r.currentUncovered - r.baseUncovered}, ${r.added} added, ${r.allowed} allowed)`,
       );
     }
     overallFailed = true;
@@ -140,7 +197,8 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 
 if (overallFailed) {
   console.error(
-    "\nOne or more files have more uncovered lines/branches than the baseline.",
+    "\nOne or more files gained more uncovered code than allowed: " +
+      `${tolerance} plus ${Math.round(newUncoveredShare * 100)}% of what they added.`,
   );
   process.exit(1);
 }
