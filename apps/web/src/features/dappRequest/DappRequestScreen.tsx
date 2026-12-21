@@ -18,6 +18,7 @@ import { normalizeSuiAddress } from '@mysten/sui/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import type { WalletPostMessageChannel } from '@mysten/window-wallet-core'
 import { useEffect, useState } from 'react'
+import { confirmOpener } from './handshake'
 import { grantWebDappPermission } from './permissions'
 import {
   type DappRequestPlan,
@@ -233,15 +234,48 @@ function PlannedRequest({
 /** The popup a site opens to connect to EVE Vault or ask for a signature. */
 export function DappRequestScreen() {
   const [loaded] = useState(loadDappRequest)
+  // Whether the window that opened this popup is on the site the request names.
+  const [confirmed, setConfirmed] = useState<boolean | null>(null)
 
   useEffect(() => {
-    if (loaded.ok && loaded.plan.kind === 'reject') {
-      rejectRequest(loaded.channel, loaded.plan.code, loaded.plan.message)
+    if (!loaded.ok) return
+    let active = true
+    confirmOpener(loaded.channel.getRequestData()).then((ok) => {
+      if (!active) return
+      setConfirmed(ok)
+      if (!ok) {
+        rejectRequest(
+          loaded.channel,
+          DappErrorCode.INVALID_REQUEST,
+          'The site did not confirm it sent this request.',
+        )
+      } else if (loaded.plan.kind === 'reject') {
+        rejectRequest(loaded.channel, loaded.plan.code, loaded.plan.message)
+      }
+    })
+    return () => {
+      active = false
     }
   }, [loaded])
 
   if (!loaded.ok)
     return <Message title="Request not available" text={loaded.error} />
+  if (confirmed === null) {
+    return (
+      <Message
+        title="Checking the site"
+        text="Making sure this request came from the site it names."
+      />
+    )
+  }
+  if (!confirmed) {
+    return (
+      <Message
+        title="Request refused"
+        text="The site did not confirm it sent this request."
+      />
+    )
+  }
   if (loaded.plan.kind === 'reject') {
     return <Message title="Request refused" text={loaded.plan.message} />
   }

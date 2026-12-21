@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
     profile: Record<string, unknown>
   },
   signResult: null as null | Record<string, unknown>,
+  confirmed: true,
+}))
+
+vi.mock('../handshake', () => ({
+  confirmOpener: vi.fn(async () => mocks.confirmed),
 }))
 
 vi.mock('@evevault/shared', () => ({
@@ -99,6 +104,7 @@ beforeEach(() => {
   mocks.chain = 'sui:testnet'
   mocks.user = loggedIn
   mocks.signResult = null
+  mocks.confirmed = true
 })
 
 afterEach(resetPopup)
@@ -108,7 +114,7 @@ describe('DappRequestScreen', () => {
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
 
-    fireEvent.click(screen.getByText('Reject'))
+    fireEvent.click(await screen.findByText('Reject'))
 
     await waitFor(() =>
       expect(replyOf(postMessage)).toEqual({
@@ -123,7 +129,7 @@ describe('DappRequestScreen', () => {
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
 
-    fireEvent.click(screen.getByText('Approve'))
+    fireEvent.click(await screen.findByText('Approve'))
 
     await waitFor(() => expect(postMessage).toHaveBeenCalled())
     const reply = replyOf(postMessage)
@@ -150,18 +156,18 @@ describe('DappRequestScreen', () => {
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
 
-    fireEvent.click(screen.getByText('Approve'))
+    fireEvent.click(await screen.findByText('Approve'))
 
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it('cancelling at the lock screen returns vault_locked', () => {
+  it('cancelling at the lock screen returns vault_locked', async () => {
     mocks.isLocked = true
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
 
-    expect(screen.getByText('Lock screen')).toBeTruthy()
+    expect(await screen.findByText('Lock screen')).toBeTruthy()
     fireEvent.click(screen.getAllByText('Cancel')[0])
 
     expect(replyOf(postMessage)).toEqual({
@@ -170,12 +176,12 @@ describe('DappRequestScreen', () => {
     })
   })
 
-  it('resetting the vault at the lock screen refuses the request', () => {
+  it('resetting the vault at the lock screen refuses the request', async () => {
     mocks.isLocked = true
     const postMessage = openAsPopup(encodeRequest())
     render(<DappRequestScreen />)
 
-    fireEvent.click(screen.getByText('Reset vault'))
+    fireEvent.click(await screen.findByText('Reset vault'))
 
     expect(replyOf(postMessage).reason).toMatch(/^vault_locked: /)
   })
@@ -190,6 +196,29 @@ describe('DappRequestScreen', () => {
       expect(replyOf(postMessage).reason).toMatch(/^not_connected: /),
     )
     expect(screen.queryByText('Approve')).toBeNull()
+  })
+
+  it('refuses a request the opening site does not confirm, without showing it', async () => {
+    mocks.confirmed = false
+    const postMessage = openAsPopup(encodeRequest())
+    render(<DappRequestScreen />)
+
+    await waitFor(() =>
+      expect(replyOf(postMessage)).toEqual({
+        type: 'reject',
+        reason:
+          'invalid_request: The site did not confirm it sent this request.',
+      }),
+    )
+    expect(screen.queryByText('connect')).toBeNull()
+  })
+
+  it('shows nothing from the request until the opening site confirms it', () => {
+    openAsPopup(encodeRequest())
+    render(<DappRequestScreen />)
+
+    expect(screen.getByText('Checking the site')).toBeTruthy()
+    expect(screen.queryByText('connect')).toBeNull()
   })
 
   it('shows why a request cannot be handled, and sends nothing', () => {
@@ -216,7 +245,7 @@ describe('DappRequestScreen', () => {
       )
       render(<DappRequestScreen />)
 
-      fireEvent.click(screen.getByText('Approve'))
+      fireEvent.click(await screen.findByText('Approve'))
 
       await waitFor(() =>
         expect(replyOf(postMessage)).toEqual({
@@ -236,7 +265,7 @@ describe('DappRequestScreen', () => {
       )
       render(<DappRequestScreen />)
 
-      fireEvent.click(screen.getByText('Reject'))
+      fireEvent.click(await screen.findByText('Reject'))
 
       await waitFor(() =>
         expect(replyOf(postMessage).reason).toBe('user_rejected: Declined'),
@@ -254,7 +283,7 @@ describe('DappRequestScreen', () => {
       )
       render(<DappRequestScreen />)
 
-      fireEvent.click(screen.getByText('Approve'))
+      fireEvent.click(await screen.findByText('Approve'))
 
       await waitFor(() =>
         expect(replyOf(postMessage).reason).toBe('internal_error: Prover down'),
