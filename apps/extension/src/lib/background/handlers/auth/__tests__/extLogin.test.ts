@@ -59,16 +59,21 @@ const { mocks, logger } = vi.hoisted(() => {
       isAuthFlowCancelled: vi.fn(),
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
+      prefetchIdTokenVerification: vi.fn(),
+      warmApiConnection: vi.fn(),
     },
   }
 })
 
 vi.mock('@evevault/shared', () => ({
+  getTenantConfig: () => ({ tier: 'live' }),
   storeJwt: mocks.storeJwt,
 }))
 
 vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
+  prefetchIdTokenVerification: mocks.prefetchIdTokenVerification,
+  warmApiConnection: mocks.warmApiConnection,
 }))
 
 vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
@@ -627,5 +632,32 @@ describe('handleExtLogin', () => {
     expect(mockSendAuthError).toHaveBeenCalledWith('message-id', {
       message: 'Could not prepare sign-in. Please try again.',
     })
+  })
+
+  it('prefetches FusionAuth verification and warms the vault API before opening the IdP window', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+    await vi.waitFor(() => {
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalled()
+    })
+
+    const launchOrder = vi.mocked(browser.identity.launchWebAuthFlow).mock
+      .invocationCallOrder[0]
+    expect(mocks.prefetchIdTokenVerification).toHaveBeenCalledWith(
+      'tenant-default',
+    )
+    expect(mocks.warmApiConnection).toHaveBeenCalledWith('live')
+    expect(
+      mocks.prefetchIdTokenVerification.mock.invocationCallOrder[0],
+    ).toBeLessThan(launchOrder)
+    expect(mocks.warmApiConnection.mock.invocationCallOrder[0]).toBeLessThan(
+      launchOrder,
+    )
   })
 })

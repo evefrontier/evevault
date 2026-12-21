@@ -12,3 +12,17 @@ export function apiBaseUrlForTier(tier: string): string {
 export function getApiContext(token: string) {
   return resolveApiContext(token, { apiHostTemplate: API_HOST_TEMPLATE })
 }
+
+/**
+ * Opens (or keeps warm) a connection to the tier's API host without sending a
+ * token, so the first authenticated call after login skips TCP and TLS setup
+ * (three round trips to the API origin while it negotiates TLS 1.2). The
+ * response is ignored.
+ */
+export function warmApiConnection(tier: string): void {
+  if (typeof fetch !== 'function') return
+  void fetch(`${apiBaseUrlForTier(tier)}/auth/zklogin`, {
+    method: 'HEAD',
+    cache: 'no-store',
+  }).catch(() => {})
+}
