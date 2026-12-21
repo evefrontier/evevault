@@ -351,6 +351,18 @@ describe('DappRequestScreen', () => {
       )
     })
 
+    it('waits for a login before checking the network', async () => {
+      mocks.user = null
+      mocks.chain = 'sui:devnet'
+      const postMessage = openAsPopup(
+        encodeRequest({ payload: personalMessagePayload() }),
+      )
+      render(<DappRequestScreen />)
+
+      await screen.findByText('sign')
+      expect(postMessage).not.toHaveBeenCalled()
+    })
+
     it('refuses when the login has no address to check the request against', async () => {
       mocks.user = { profile: { sui_public_key: 'public-key' } }
       const postMessage = openAsPopup(
