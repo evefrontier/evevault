@@ -33,6 +33,21 @@ function readUnlockAttempts(): UnlockAttempts {
   }
 }
 
+let unlockQueue: Promise<unknown> = Promise.resolve()
+
+// Runs PIN checks one at a time, across every tab of the origin where the
+// browser has Web Locks, so each sees the failures recorded by the ones
+// before it.
+async function oneUnlockAtATime(check: () => Promise<void>): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    await navigator.locks.request(UNLOCK_ATTEMPTS_STORAGE_KEY, check)
+    return
+  }
+  const result = unlockQueue.then(check)
+  unlockQueue = result.catch(() => {})
+  return result
+}
+
 /**
  * Persists the unlock-window expiry in sessionStorage so the window survives
  * full-page navigations — e.g. OAuth sign-in redirect.
@@ -170,19 +185,20 @@ class WebVaultService {
       return false
     }
 
-    const pausedMs = readUnlockAttempts().pausedUntil - Date.now()
-    if (pausedMs > 0) throw new Error(unlockPausedMessage(pausedMs))
+    await oneUnlockAtATime(async () => {
+      const pausedMs = readUnlockAttempts().pausedUntil - Date.now()
+      if (pausedMs > 0) throw new Error(unlockPausedMessage(pausedMs))
 
-    const pinValid = await verifyPin(pin, storedPinVerifier)
-    if (!pinValid) {
-      log.error('[web-vault] Invalid PIN')
-      localStorage.setItem(
-        UNLOCK_ATTEMPTS_STORAGE_KEY,
-        JSON.stringify(afterUnlockFailure(readUnlockAttempts(), Date.now())),
-      )
-      throw new Error('Invalid PIN')
-    }
-    localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+      if (!(await verifyPin(pin, storedPinVerifier))) {
+        log.error('[web-vault] Invalid PIN')
+        localStorage.setItem(
+          UNLOCK_ATTEMPTS_STORAGE_KEY,
+          JSON.stringify(afterUnlockFailure(readUnlockAttempts(), Date.now())),
+        )
+        throw new Error('Invalid PIN')
+      }
+      localStorage.removeItem(UNLOCK_ATTEMPTS_STORAGE_KEY)
+    })
 
     // If already unlocked with valid signer, just extend the expiry
     if (this.signer && this.session.isActive()) {

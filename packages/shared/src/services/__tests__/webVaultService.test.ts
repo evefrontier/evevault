@@ -268,6 +268,37 @@ describe('WebVaultService', () => {
       expect(webVaultService.isUnlocked()).toBe(false)
     })
 
+    it('counts overlapping wrong PINs one after another', async () => {
+      for (let i = 0; i < 4; i++) {
+        await expect(webVaultService.unlock('wrongpin')).rejects.toThrow()
+      }
+
+      const results = await Promise.allSettled([
+        webVaultService.unlock('wrongpin'),
+        webVaultService.unlock('wrongpin'),
+        webVaultService.unlock(testPin),
+      ])
+
+      expect(
+        results.map((r) => r.status === 'rejected' && r.reason.message),
+      ).toEqual([
+        'Invalid PIN',
+        'Too many incorrect PIN attempts. Try again in 30 seconds.',
+        'Too many incorrect PIN attempts. Try again in 30 seconds.',
+      ])
+      expect(webVaultService.isUnlocked()).toBe(false)
+    })
+
+    it('uses an origin-wide lock where the browser has one', async () => {
+      const request = vi.fn((_name: string, run: () => Promise<void>) => run())
+      vi.stubGlobal('navigator', { ...navigator, locks: { request } })
+
+      await expect(webVaultService.unlock(testPin)).resolves.toBe(true)
+
+      expect(request).toHaveBeenCalledOnce()
+      vi.unstubAllGlobals()
+    })
+
     it('forgets wrong PINs after a correct one', async () => {
       for (let i = 0; i < 4; i++) {
         await expect(webVaultService.unlock('wrongpin')).rejects.toThrow()
