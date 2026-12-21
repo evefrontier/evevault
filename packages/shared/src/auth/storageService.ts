@@ -7,6 +7,7 @@ import { isExtension, isWeb } from '#/utils/environment'
 import { createLogger } from '#/utils/logger'
 import { CONTEXT_STORAGE_KEY, JWT_STORAGE_KEY } from '#/utils/storageKeys'
 import { resolveExpiresAt } from './utils/authStoreUtils'
+import { clearCachedZkLoginIdentities } from './zkLoginIdentityCache'
 
 const log = createLogger()
 
@@ -240,6 +241,7 @@ export async function clearAllJwts(): Promise<void> {
     const session = getSessionStorage()
     if (!session) return
     await session.remove([JWT_STORAGE_KEY])
+    await clearCachedZkLoginIdentities()
     return
   }
 }

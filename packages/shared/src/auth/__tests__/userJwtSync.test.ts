@@ -14,6 +14,15 @@ vi.mock('#/auth/storageService', () => ({
   storeJwt: (...args: unknown[]) => mockStoreJwt(...args),
 }))
 
+// The session identity cache is extension-only; outside these tests' own
+// cases it misses, which is what web and pre-cache behaviour look like.
+const mockReadCachedIdentity = vi.fn(async (_token: string) => null as unknown)
+const mockCacheIdentity = vi.fn(async (..._args: unknown[]) => {})
+vi.mock('#/auth/zkLoginIdentityCache', () => ({
+  readCachedZkLoginIdentity: (token: string) => mockReadCachedIdentity(token),
+  cacheZkLoginIdentity: (...args: unknown[]) => mockCacheIdentity(...args),
+}))
+
 vi.mock('#/utils/logger', () => ({
   createLogger: () => ({
     debug: vi.fn(),
@@ -186,5 +195,74 @@ describe('syncPrimaryJwtFromUser', () => {
       access_token: 'access',
       refresh_token: 'refresh-1',
     })
+  })
+})
+
+describe('zkLogin identity cache (extension)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    mockReadCachedIdentity.mockImplementation(async () => null)
+  })
+
+  it('renders from the cached address and public key without a lookup or a salt', async () => {
+    const { enrichUserWithZkLoginIfNeeded } = await import('#/auth/userJwtSync')
+    mockReadCachedIdentity.mockResolvedValue({
+      address: '0xcached',
+      publicKey: 'pk-cached',
+    })
+
+    const out = await enrichUserWithZkLoginIfNeeded(baseUser({}))
+
+    expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
+    expect(out.profile.sui_address).toBe('0xcached')
+    expect(out.profile.sui_public_key).toBe('pk-cached')
+    expect(out.profile).not.toHaveProperty('salt')
+  })
+
+  it('caches the address and public key, but not the salt, after a lookup', async () => {
+    const { enrichUserWithZkLoginIfNeeded } = await import('#/auth/userJwtSync')
+    mockGetZkLoginAddress.mockResolvedValue({
+      address: '0xsui',
+      salt: 'salt-1',
+      publicKey: 'pk',
+    })
+    const user = baseUser({})
+
+    const out = await enrichUserWithZkLoginIfNeeded(user)
+
+    expect(out.profile.salt).toBe('salt-1')
+    expect(mockCacheIdentity).toHaveBeenCalledWith(user.id_token, {
+      address: '0xsui',
+      publicKey: 'pk',
+    })
+  })
+
+  it('primeZkLoginIdentity looks up and caches once, and swallows failures', async () => {
+    const { primeZkLoginIdentity } = await import('#/auth/userJwtSync')
+    const idToken = baseUser({}).id_token as string
+    mockGetZkLoginAddress.mockResolvedValue({
+      address: '0xsui',
+      salt: 'salt-1',
+      publicKey: 'pk',
+    })
+
+    await primeZkLoginIdentity(idToken)
+    expect(mockCacheIdentity).toHaveBeenCalledWith(idToken, {
+      address: '0xsui',
+      publicKey: 'pk',
+    })
+
+    mockReadCachedIdentity.mockResolvedValue({
+      address: '0xsui',
+      publicKey: 'pk',
+    })
+    mockGetZkLoginAddress.mockClear()
+    await primeZkLoginIdentity(idToken)
+    expect(mockGetZkLoginAddress).not.toHaveBeenCalled()
+
+    mockReadCachedIdentity.mockResolvedValue(null)
+    mockGetZkLoginAddress.mockRejectedValue(new Error('vault api down'))
+    await expect(primeZkLoginIdentity(idToken)).resolves.toBeUndefined()
+    expect(mockWarn).toHaveBeenCalled()
   })
 })

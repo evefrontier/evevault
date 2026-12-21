@@ -3,17 +3,20 @@ import { timedFetch } from '#/telemetry/dependency'
 import type { ZkLoginAddressData } from '#/types/zkLogin'
 import { getApiContext } from './getApiContext'
 import type { GetZkLoginAddressParams } from './types'
+import { clearCachedZkLoginIdentities } from './zkLoginIdentityCache'
 
 // Keyed by JWT: the token uniquely identifies the user/session the address
 // is derived for.
 const cache = new Map<string, ZkLoginAddressData>()
 
 /**
- * Clear the in-memory cache of zkLogin address lookups.
- * Call on logout so a new login gets a fresh API call.
+ * Clear the in-memory cache of zkLogin address lookups and the extension's
+ * session-storage identity cache. Call on logout so a new login gets a fresh
+ * API call.
  */
 export function clearZkLoginAddressCache(): void {
   cache.clear()
+  void clearCachedZkLoginIdentities()
 }
 
 export async function getZkLoginAddress(

@@ -5,6 +5,10 @@ import { createLogger } from '#/utils/logger'
 import { getZkLoginAddress } from './getZkLoginAddress'
 import { storeJwt } from './storageService'
 import { userToJwtResponse } from './userToJwtResponse'
+import {
+  cacheZkLoginIdentity,
+  readCachedZkLoginIdentity,
+} from './zkLoginIdentityCache'
 
 const log = createLogger()
 
@@ -36,11 +40,31 @@ export async function enrichUserWithZkLoginIfNeeded(user: User): Promise<User> {
     return user
   }
 
+  // Extension: rendering needs only the address and public key, cached in
+  // session storage after the first lookup (see zkLoginIdentityCache). The
+  // salt is not cached; signing fetches it through getUserForNetwork.
+  const cached = await readCachedZkLoginIdentity(idToken)
+  if (cached) {
+    return withZkLoginProfile(user, idToken, cached)
+  }
+
   const { salt, address, publicKey } = await getZkLoginAddress({
     jwt: idToken,
   })
-  const decodedJwt = decodeJwt(idToken) as IdTokenClaims
+  await cacheZkLoginIdentity(idToken, { address, publicKey })
+  return withZkLoginProfile(user, idToken, { address, publicKey, salt })
+}
 
+function withZkLoginProfile(
+  user: User,
+  idToken: string,
+  {
+    address,
+    publicKey,
+    salt,
+  }: { address: string; publicKey: string; salt?: string },
+): User {
+  const decodedJwt = decodeJwt(idToken) as IdTokenClaims
   return new User({
     ...user,
     profile: {
@@ -50,9 +74,24 @@ export async function enrichUserWithZkLoginIfNeeded(user: User): Promise<User> {
       ...decodedJwt,
       sui_address: address,
       sui_public_key: publicKey,
-      salt,
+      ...(salt ? { salt } : {}),
     } as User['profile'],
   })
+}
+
+/**
+ * Looks up the zkLogin address for a freshly issued token and caches the
+ * address and public key (not the salt) for the popup. Best effort: on failure
+ * the popup makes the same request itself, as it did before.
+ */
+export async function primeZkLoginIdentity(idToken: string): Promise<void> {
+  if (await readCachedZkLoginIdentity(idToken)) return
+  try {
+    const { address, publicKey } = await getZkLoginAddress({ jwt: idToken })
+    await cacheZkLoginIdentity(idToken, { address, publicKey })
+  } catch (error) {
+    log.warn('Could not prefetch zkLogin identity; popup will retry', error)
+  }
 }
 
 /** Mirrors the canonical OIDC `User` into persisted JWT storage. */

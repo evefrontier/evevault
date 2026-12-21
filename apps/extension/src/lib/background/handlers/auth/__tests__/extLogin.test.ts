@@ -59,6 +59,7 @@ const { mocks, logger } = vi.hoisted(() => {
       isAuthFlowCancelled: vi.fn(),
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
+      primeZkLoginIdentity: vi.fn(),
     },
   }
 })
@@ -69,6 +70,7 @@ vi.mock('@evevault/shared', () => ({
 
 vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
+  primeZkLoginIdentity: mocks.primeZkLoginIdentity,
 }))
 
 vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
@@ -627,5 +629,29 @@ describe('handleExtLogin', () => {
     expect(mockSendAuthError).toHaveBeenCalledWith('message-id', {
       message: 'Could not prepare sign-in. Please try again.',
     })
+  })
+
+  it('resolves the zkLogin identity for the new token before reporting success', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = { 'sui:testnet': { nonce: 'nonce-value' } }
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+    await vi.waitFor(() => {
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalled()
+    })
+
+    expect(mocks.primeZkLoginIdentity).toHaveBeenCalledWith(
+      TOKEN_RESPONSE.id_token,
+    )
+    expect(mockStoreJwt.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.primeZkLoginIdentity.mock.invocationCallOrder[0],
+    )
+    expect(mocks.primeZkLoginIdentity.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSendExtensionAuthSuccess.mock.invocationCallOrder[0],
+    )
   })
 })
