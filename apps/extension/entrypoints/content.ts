@@ -95,14 +95,12 @@ function isSponsoredTransactionRequest(data: Record<string, unknown>): boolean {
   if (!isRecord(message)) return false
 
   const parsed = parseSponsoredFields(message.action, message)
+  if (!isValidRequestId(data.id) || !parsed.ok) return false
   // The adapter sends only the fields the action uses.
-  return (
-    isValidRequestId(data.id) &&
-    parsed.ok &&
-    Object.entries(message).every(
-      ([key, value]) =>
-        key === 'action' || key in parsed.fields || value === undefined,
-    )
+  const fields = Object.keys(parsed.fields)
+  return Object.entries(message).every(
+    ([key, value]) =>
+      key === 'action' || fields.includes(key) || value === undefined,
   )
 }
 

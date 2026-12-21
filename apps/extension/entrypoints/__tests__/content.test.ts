@@ -140,6 +140,8 @@ describe('content bridge message validation', () => {
     [{ action: 'manifest-attach', manifestId: '0x5a6b' }],
     [{ action: 'manifest-detach', entityId: '1', manifestId: '0x5a6b' }],
     [{ action: 'manifest-detach', entityId: '1', name: 'Corp' }],
+    [{ action: 'manifest-detach', entityId: '1', toString: 'x' }],
+    [{ action: 'manifest-create', name: 'Corp', constructor: 'x' }],
     [
       {
         action: 'manifest-attach',
