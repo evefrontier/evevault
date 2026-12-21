@@ -24,10 +24,8 @@ import {
 import { createLogger, toErrorMessage } from '@evevault/shared/utils'
 import { Ed25519PublicKey } from '@mysten/sui/keypairs/ed25519'
 import { type Browser, browser } from 'wxt/browser'
-import {
-  sendToTab,
-  type TabDocument,
-} from '@/lib/background/messaging/tabMessaging'
+import { sendAuthErrorToTab } from '@/lib/background/messaging/tabAuthError'
+import type { TabDocument } from '@/lib/background/messaging/tabMessaging'
 import {
   getDappRequestContext,
   grantDappPermission,
@@ -126,23 +124,6 @@ export type DappConnectRequest = {
   dappContext: DappRequestContext
   /** Declined without UI when it can't be satisfied; never becomes pending. */
   silent?: boolean
-}
-
-// Sends an auth_error to the target document.
-// Centralises tab-bound auth errors through sendToTab.
-function sendAuthErrorToTab(
-  target: TabDocument,
-  id: string,
-  code: DappErrorCode,
-  message: string,
-  extra?: Record<string, unknown>,
-): void {
-  sendToTab(target, {
-    id,
-    type: 'auth_error',
-    code,
-    error: { message, ...extra },
-  })
 }
 
 // Declines a silent connect; the adapter answers it with no accounts.

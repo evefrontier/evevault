@@ -7,6 +7,7 @@ import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger, redactSensitive } from '@evevault/shared/utils'
 import { type Browser, browser } from 'wxt/browser'
 import { ConnectedSitesMessageTypes } from '@/features/wallet/connectedSites'
+import { sendAuthErrorToTab } from '@/lib/background/messaging/tabAuthError'
 import {
   senderDocument,
   sendToTab,
@@ -214,12 +215,12 @@ const MESSAGE_ROUTES: Record<string, MessageRoute> = {
           // error's own text stays in the log, away from the page.
           const target = senderDocument(s)
           if (target && typeof m.id === 'string') {
-            sendToTab(target, {
-              id: m.id,
-              type: 'auth_error',
-              code: DappErrorCode.INTERNAL_ERROR,
-              error: { message: 'Connection failed. Please try again.' },
-            })
+            sendAuthErrorToTab(
+              target,
+              m.id,
+              DappErrorCode.INTERNAL_ERROR,
+              'Connection failed. Please try again.',
+            )
           }
         },
       ),

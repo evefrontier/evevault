@@ -2,6 +2,7 @@ import { storeJwt } from '@evevault/shared'
 import { DappErrorCode } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
 import type { Browser } from 'wxt/browser'
+import { sendAuthErrorToTab } from '@/lib/background/messaging/tabAuthError'
 import { sendToTab } from '@/lib/background/messaging/tabMessaging'
 import type { WebUnlockMessage } from '@/lib/background/types'
 import { ensureMessageId } from './authHelpers'
@@ -35,13 +36,8 @@ export async function handleWebUnlock(
       error instanceof Error ? error.message : 'Failed to complete web unlock'
     log.error('Web unlock failed', { error })
     if (tabId !== null) {
-      sendToTab(tabId, {
-        id,
-        type: 'auth_error',
-        // The unlock itself succeeded; storing its token failed.
-        code: DappErrorCode.INTERNAL_ERROR,
-        error: errorMessage,
-      })
+      // The unlock itself succeeded; storing its token failed.
+      sendAuthErrorToTab(tabId, id, DappErrorCode.INTERNAL_ERROR, errorMessage)
     }
   }
 }
