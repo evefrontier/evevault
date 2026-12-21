@@ -351,7 +351,7 @@ describe('DappRequestScreen', () => {
       )
     })
 
-    it('waits for a login before checking the network', async () => {
+    it('returns wrong_network before a login, since a server has no network', async () => {
       mocks.user = null
       mocks.chain = 'sui:devnet'
       const postMessage = openAsPopup(
@@ -359,8 +359,9 @@ describe('DappRequestScreen', () => {
       )
       render(<DappRequestScreen />)
 
-      await screen.findByText('sign')
-      expect(postMessage).not.toHaveBeenCalled()
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toMatch(/^wrong_network: /),
+      )
     })
 
     it('refuses when the login has no address to check the request against', async () => {

@@ -117,9 +117,7 @@ function SignMessageRequest({
   let dapp = requestDapp
 
   let refusal: Refusal | null = null
-  // Logged out, the server can still change before login, so the network is
-  // checked only once a user is logged in.
-  if (user && chain !== requestChain) {
+  if (chain !== requestChain) {
     refusal = {
       code: DappErrorCode.WRONG_NETWORK,
       message: 'EVE Vault is on a different network from this request.',
