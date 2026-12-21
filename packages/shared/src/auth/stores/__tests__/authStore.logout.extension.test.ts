@@ -120,4 +120,19 @@ describe('authStore.logout() extension path', () => {
       }),
     )
   })
+
+  it('still clears JWTs, address cache and proofs and locks when an earlier step fails', async () => {
+    h.mockRemoveUser.mockRejectedValueOnce(new Error('OIDC store unavailable'))
+
+    await useAuthStore.getState().logout()
+
+    // The previous account's tokens and proofs must not survive for the next
+    // login, whichever step failed first.
+    expect(h.mockClearAllJwts).toHaveBeenCalledOnce()
+    expect(h.mockClearZkLoginAddressCache).toHaveBeenCalledOnce()
+    expect(h.mockZkProofClear).toHaveBeenCalledOnce()
+    expect(h.mockDeviceLock).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().user).toBeNull()
+    expect(useAuthStore.getState().error).toBe('OIDC store unavailable')
+  })
 })

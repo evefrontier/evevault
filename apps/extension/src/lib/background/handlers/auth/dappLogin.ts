@@ -4,6 +4,7 @@ import {
   exchangeCodeForToken,
   getJwt,
   getZkLoginAddress,
+  resetZkLoginStateUnlessSameAccount,
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
 import {
@@ -624,6 +625,7 @@ async function handleOAuthCallback(
       tenant,
       { codeVerifier, nonce },
     )
+    await resetZkLoginStateUnlessSameAccount(jwtResponse.id_token)
     await storeJwt(jwtResponse)
 
     const outcome = await completeDappConnect({

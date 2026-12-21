@@ -62,6 +62,7 @@ const { mocks, logger } = vi.hoisted(() => {
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
       rehydrateDeviceStore: vi.fn(),
+      resetZkLoginStateUnlessSameAccount: vi.fn(),
     },
   }
 })
@@ -72,6 +73,7 @@ vi.mock('@evevault/shared', () => ({
 
 vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
+  resetZkLoginStateUnlessSameAccount: mocks.resetZkLoginStateUnlessSameAccount,
 }))
 
 vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
@@ -367,6 +369,34 @@ describe('handleExtLogin', () => {
     expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
   })
 
+  it('resets zkLogin state for the new account before storing its JWT', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = {
+      'sui:testnet': { nonce: 'nonce-value' },
+    }
+    const order: string[] = []
+    mocks.resetZkLoginStateUnlessSameAccount.mockImplementation(async () => {
+      order.push('reset')
+    })
+    mockStoreJwt.mockImplementation(async () => {
+      order.push('store')
+    })
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() => {
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalled()
+    })
+    expect(mocks.resetZkLoginStateUnlessSameAccount).toHaveBeenCalledWith(
+      TOKEN_RESPONSE.id_token,
+    )
+    expect(order).toEqual(['reset', 'store'])
+  })
+
   it('initializes device data when the current chain has no nonce yet', async () => {
     mocks.deviceState.ephemeralPublicKey = { existing: true }
     mocks.deviceState.networkData = { 'sui:testnet': {} }
@@ -410,6 +440,7 @@ describe('handleExtLogin', () => {
       })
     })
     expect(mockStoreJwt).not.toHaveBeenCalled()
+    expect(mocks.resetZkLoginStateUnlessSameAccount).not.toHaveBeenCalled()
     expect(mockSendExtensionAuthSuccess).not.toHaveBeenCalled()
     expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
       'ext_popup',

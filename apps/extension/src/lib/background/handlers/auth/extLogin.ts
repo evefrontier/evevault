@@ -1,6 +1,9 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { storeJwt } from '@evevault/shared'
-import { exchangeCodeForToken } from '@evevault/shared/auth'
+import {
+  exchangeCodeForToken,
+  resetZkLoginStateUnlessSameAccount,
+} from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
   isAvailableTenantId,
@@ -411,6 +414,9 @@ async function handleOAuthResponse({
       chain: currentChain,
       hasJwt: !!jwtResponse.id_token,
     })
+    // The nonce is reused across logins, so it no longer separates accounts:
+    // drop the previous account's vended JWTs and proofs before storing.
+    await resetZkLoginStateUnlessSameAccount(jwtResponse.id_token)
     await storeJwt(jwtResponse)
     recordLoginSuccess('ext_popup', startedAt)
     sendExtensionAuthSuccess(id, jwtResponse)

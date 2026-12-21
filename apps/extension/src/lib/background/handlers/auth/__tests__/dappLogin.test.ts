@@ -45,6 +45,7 @@ const { mocks, logger } = vi.hoisted(() => {
       getJwt: vi.fn(),
       getZkLoginAddress: vi.fn(),
       exchangeCodeForToken: vi.fn(),
+      resetZkLoginStateUnlessSameAccount: vi.fn(),
       storeJwt: vi.fn(),
       getAuthRequest: vi.fn(),
       openPopupWindow: vi.fn(),
@@ -84,6 +85,7 @@ vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
   getJwt: mocks.getJwt,
   getZkLoginAddress: mocks.getZkLoginAddress,
+  resetZkLoginStateUnlessSameAccount: mocks.resetZkLoginStateUnlessSameAccount,
 }))
 
 vi.mock('@evevault/shared/stores', () => ({
@@ -989,6 +991,30 @@ describe('handleDappLogin', () => {
         loginOutcome,
       )
       expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
+    })
+
+    it('resets zkLogin state for the new account before storing its JWT', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+      const order: string[] = []
+      mocks.resetZkLoginStateUnlessSameAccount.mockImplementation(async () => {
+        order.push('reset')
+      })
+      mocks.storeJwt.mockImplementation(async () => {
+        order.push('store')
+      })
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+        'auth_success',
+      )
+
+      expect(mocks.resetZkLoginStateUnlessSameAccount).toHaveBeenCalledWith(
+        'id-token',
+      )
+      expect(order).toEqual(['reset', 'store'])
     })
 
     it('records a completed sign-in with its duration', async () => {
