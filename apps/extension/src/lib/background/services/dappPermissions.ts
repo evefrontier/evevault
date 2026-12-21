@@ -7,6 +7,7 @@ import {
   type DappPermissionResult,
   type DappPermissionStore,
   grantPermission,
+  nonEmptyString,
   parsePageUrl,
   revokePermissions,
   sanitizePermissionStore,
@@ -26,10 +27,6 @@ export type DappPermissionRevocationResult =
   | { ok: false; error: string }
 
 let permissionStoreUpdateQueue: Promise<unknown> = Promise.resolve()
-
-function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
 
 function getSenderUrl(
   sender: Browser.runtime.MessageSender,
@@ -52,8 +49,8 @@ export function getDappRequestContext(
   return {
     origin: originUrl.origin,
     ...(senderUrl && { url: senderUrl.href }),
-    ...(stringOrUndefined(sender.tab?.title) && { title: sender.tab?.title }),
-    ...(stringOrUndefined(sender.tab?.favIconUrl) && {
+    ...(nonEmptyString(sender.tab?.title) && { title: sender.tab?.title }),
+    ...(nonEmptyString(sender.tab?.favIconUrl) && {
       favIconUrl: sender.tab?.favIconUrl,
     }),
   }

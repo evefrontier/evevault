@@ -757,7 +757,7 @@ describe('EveVaultWallet', () => {
     [
       'manifest-create with a numeric name',
       { txAction: SponsoredTransactionActions.MANIFEST_CREATE, name: 7 },
-      'name must be a string',
+      'name must be a non-blank string',
     ],
     [
       'set-power-grid with a string on',

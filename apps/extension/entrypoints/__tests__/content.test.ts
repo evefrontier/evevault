@@ -140,6 +140,8 @@ describe('content bridge message validation', () => {
     [{ action: 'manifest-attach', manifestId: '0x5a6b' }],
     [{ action: 'manifest-detach', entityId: '1', manifestId: '0x5a6b' }],
     [{ action: 'manifest-detach', entityId: '1', name: 'Corp' }],
+    [{ action: 'manifest-detach', entityId: '1', toString: 'x' }],
+    [{ action: 'manifest-create', name: 'Corp', constructor: 'x' }],
     [
       {
         action: 'manifest-attach',
@@ -165,6 +167,23 @@ describe('content bridge message validation', () => {
       },
     ],
   ])('rejects the manifest sponsored request %o', (message) => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message,
+      }),
+    ).toBe(false)
+  })
+
+  it.each([
+    [{ action: 'set-power-grid', entityId: '1' }],
+    [{ action: 'update-metadata', entityId: '1' }],
+    [{ action: 'manifest-create', name: '   ' }],
+    [{ action: 'online', entityId: '1' }],
+  ])('rejects the sponsored request %o without its fields', (message) => {
     expect(
       content.isAllowedPageMessage({
         __to: 'Eve Vault',

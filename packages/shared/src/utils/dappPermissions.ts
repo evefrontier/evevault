@@ -1,6 +1,6 @@
 import { SUI_CHAINS, type SuiChain } from '@mysten/wallet-standard'
 import { DappErrorCode, type DappRequestContext } from '#/types'
-import { isRecord } from './predicates'
+import { isRecord, nonEmptyString } from './predicates'
 
 /**
  * The sites a player has connected, keyed by origin. Each app keeps the store
@@ -27,10 +27,6 @@ export type DappPermissionResult =
     }
 
 const ALLOWED_PAGE_PROTOCOLS = new Set(['http:', 'https:'])
-
-function stringOrUndefined(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
-}
 
 /** The URL of a web page that may connect: http or https, with a real origin. */
 export function parsePageUrl(value: unknown): URL | null {
@@ -67,9 +63,9 @@ function toPermissionRecord(
     return null
   }
 
-  const url = stringOrUndefined(value.url)
-  const title = stringOrUndefined(value.title)
-  const favIconUrl = stringOrUndefined(value.favIconUrl)
+  const url = nonEmptyString(value.url)
+  const title = nonEmptyString(value.title)
+  const favIconUrl = nonEmptyString(value.favIconUrl)
   return {
     origin,
     chains: value.chains,

@@ -1,14 +1,14 @@
 import type { User } from 'oidc-client-ts'
 import { createLogger } from '#/utils'
+import { toErrorMessage } from '#/utils/errorMessage'
 import {
   buildUserFromOAuthResponse,
   persistEnrichedUser,
 } from './authUserSession'
-import {
-  type AuthGet,
-  type AuthSet,
-  type GetUserManagerInstance,
-  getErrorMessage,
+import type {
+  AuthGet,
+  AuthSet,
+  GetUserManagerInstance,
 } from './authWorkflowUtils'
 
 const log = createLogger()
@@ -42,7 +42,7 @@ export async function loginExtensionSession(
       errorMessage !== 'The user did not approve access.' &&
       errorMessage !== 'User cancelled or denied access.'
     ) {
-      set({ error: getErrorMessage(error) })
+      set({ error: toErrorMessage(error) })
     }
 
     set({ loading: false })

@@ -1,7 +1,6 @@
-import {
-  SponsoredTransactionActions,
-  type SponsoredTransactionInput,
-  type SponsoredTransactionMethod,
+import type {
+  SponsoredTransactionInput,
+  SponsoredTransactionMethod,
 } from '@evefrontier/wallet-core/sponsored-transaction'
 import { EVEFRONTIER_SPONSORED_TRANSACTION } from '@evefrontier/wallet-core/wallet-features'
 import { WalletStandardMessageTypes } from '@evevault/shared'
@@ -10,7 +9,11 @@ import {
   DappErrorCode,
   toDappErrorCode,
 } from '@evevault/shared/types'
-import { createLogger, toErrorMessage } from '@evevault/shared/utils'
+import {
+  createLogger,
+  parseSponsoredFields,
+  toErrorMessage,
+} from '@evevault/shared/utils'
 import type {
   IdentifierRecord,
   StandardConnectMethod,
@@ -59,83 +62,14 @@ const log = createLogger()
 
 // Throws invalid_request naming the field when `value` is not a string. The
 // content script drops such requests without replying.
-function requireString(value: unknown, field: string): string {
-  if (typeof value !== 'string') {
-    throw new DappError(
-      DappErrorCode.INVALID_REQUEST,
-      `${field} must be a string`,
-    )
-  }
-  return value
-}
-
 // Builds the bridge message with only the fields the action uses. Throws
 // invalid_request on an unknown action or a missing or mistyped field.
 function toSponsoredMessage(input: SponsoredTransactionInput) {
-  switch (input.txAction) {
-    case SponsoredTransactionActions.UPDATE_METADATA:
-      if (typeof input.metadata !== 'object' || input.metadata === null) {
-        throw new DappError(
-          DappErrorCode.INVALID_REQUEST,
-          'metadata must be an object',
-        )
-      }
-      return {
-        action: input.txAction,
-        entityId: requireString(input.entityId, 'entityId'),
-        metadata: {
-          name: input.metadata.name,
-          description: input.metadata.description,
-          url: input.metadata.url,
-        },
-      }
-    case SponsoredTransactionActions.SET_POWER_GRID:
-      if (input.on !== undefined && typeof input.on !== 'boolean') {
-        throw new DappError(
-          DappErrorCode.INVALID_REQUEST,
-          'on must be a boolean',
-        )
-      }
-      return {
-        action: input.txAction,
-        entityId: requireString(input.entityId, 'entityId'),
-        on: input.on,
-      }
-    case SponsoredTransactionActions.MANIFEST_CREATE:
-      return { action: input.txAction, name: requireString(input.name, 'name') }
-    case SponsoredTransactionActions.MANIFEST_ATTACH:
-      return {
-        action: input.txAction,
-        entityId: requireString(input.entityId, 'entityId'),
-        manifestId: requireString(input.manifestId, 'manifestId'),
-      }
-    case SponsoredTransactionActions.MANIFEST_DETACH:
-      return {
-        action: input.txAction,
-        entityId: requireString(input.entityId, 'entityId'),
-      }
-    case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
-    case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
-      if (
-        !Array.isArray(input.characterIds) ||
-        !input.characterIds.every((id) => typeof id === 'number')
-      ) {
-        throw new DappError(
-          DappErrorCode.INVALID_REQUEST,
-          'characterIds must be an array of numbers',
-        )
-      }
-      return {
-        action: input.txAction,
-        manifestId: requireString(input.manifestId, 'manifestId'),
-        characterIds: [...input.characterIds],
-      }
-    default:
-      throw new DappError(
-        DappErrorCode.INVALID_REQUEST,
-        `Unsupported sponsored transaction action: ${(input as { txAction: unknown }).txAction}`,
-      )
+  const parsed = parseSponsoredFields(input.txAction, { ...input })
+  if (!parsed.ok) {
+    throw new DappError(DappErrorCode.INVALID_REQUEST, parsed.problem)
   }
+  return { action: parsed.action, ...parsed.fields }
 }
 
 export class EveVaultWallet implements Wallet {

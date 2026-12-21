@@ -1,5 +1,9 @@
 import { WalletStandardMessageTypes } from '@evevault/shared/types'
-import { createLogger, hasNoTokenMaterial } from '@evevault/shared/utils'
+import {
+  createLogger,
+  hasNoTokenMaterial,
+  parseSponsoredFields,
+} from '@evevault/shared/utils'
 import { CONTEXT_STORAGE_KEY } from '@evevault/shared/utils/storageKeys'
 import { browser } from 'wxt/browser'
 
@@ -40,48 +44,6 @@ function isTrustedPageEvent(event: MessageEvent): boolean {
 // getters — isRecord({}) is true, so valid dapp requests still pass.
 function hasNonNullAccount(data: Record<string, unknown>): boolean {
   return isRecord(data.account)
-}
-
-function hasOptionalObjectMetadata(data: Record<string, unknown>): boolean {
-  return data.metadata === undefined || isRecord(data.metadata)
-}
-
-function hasOptionalBooleanOn(data: Record<string, unknown>): boolean {
-  return data.on === undefined || typeof data.on === 'boolean'
-}
-
-// Create names a manifest; attach names an entity and a manifest; character
-// actions name a manifest and character ids; other actions name an entity.
-function hasSponsoredTarget(data: Record<string, unknown>): boolean {
-  switch (data.action) {
-    case 'manifest-create':
-      return (
-        typeof data.name === 'string' &&
-        data.entityId === undefined &&
-        data.manifestId === undefined
-      )
-    case 'manifest-attach':
-      return (
-        typeof data.entityId === 'string' &&
-        typeof data.manifestId === 'string' &&
-        data.name === undefined
-      )
-    case 'manifest-add-characters':
-    case 'manifest-remove-characters':
-      return (
-        typeof data.manifestId === 'string' &&
-        Array.isArray(data.characterIds) &&
-        data.characterIds.every((id) => typeof id === 'number') &&
-        data.entityId === undefined &&
-        data.name === undefined
-      )
-    default:
-      return (
-        typeof data.entityId === 'string' &&
-        data.manifestId === undefined &&
-        data.name === undefined
-      )
-  }
 }
 
 function isEveVaultRequest(data: unknown): data is Record<string, unknown> {
@@ -132,12 +94,13 @@ function isSponsoredTransactionRequest(data: Record<string, unknown>): boolean {
   const message = data.message
   if (!isRecord(message)) return false
 
-  return (
-    isValidRequestId(data.id) &&
-    typeof message.action === 'string' &&
-    hasSponsoredTarget(message) &&
-    hasOptionalObjectMetadata(message) &&
-    hasOptionalBooleanOn(message)
+  const parsed = parseSponsoredFields(message.action, message)
+  if (!isValidRequestId(data.id) || !parsed.ok) return false
+  // The adapter sends only the fields the action uses.
+  const fields = Object.keys(parsed.fields)
+  return Object.entries(message).every(
+    ([key, value]) =>
+      key === 'action' || fields.includes(key) || value === undefined,
   )
 }
 

@@ -101,7 +101,7 @@ describe('handleWebUnlock', () => {
       id: 'ensured-err-id',
       type: 'auth_error',
       code: DappErrorCode.INTERNAL_ERROR,
-      error: 'storage full',
+      error: { message: 'storage full' },
     })
   })
 
@@ -131,7 +131,7 @@ describe('handleWebUnlock', () => {
       id: 'ensured-generic-id',
       type: 'auth_error',
       code: DappErrorCode.INTERNAL_ERROR,
-      error: 'Failed to complete web unlock',
+      error: { message: 'Failed to complete web unlock' },
     })
   })
 })

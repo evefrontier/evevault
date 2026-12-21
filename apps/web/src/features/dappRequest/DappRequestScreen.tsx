@@ -11,6 +11,7 @@ import {
 } from '@evevault/shared/screens'
 import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import {
+  nonEmptyString,
   SESSION_STORAGE_REDIRECT_KEY,
   WEB_ROUTES,
 } from '@evevault/shared/utils'
@@ -32,10 +33,6 @@ type Refusal = { code: DappErrorCode; message: string }
 
 // Nothing to do on close: replying closes the popup.
 const noop = () => {}
-
-function profileString(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
 
 function Message({ title, text }: { title: string; text: string }) {
   return (
@@ -63,8 +60,8 @@ function ConnectRequest({
       return true
     }
 
-    const address = profileString(user?.profile?.sui_address)
-    const publicKey = profileString(user?.profile?.sui_public_key)
+    const address = nonEmptyString(user?.profile?.sui_address)
+    const publicKey = nonEmptyString(user?.profile?.sui_public_key)
     if (!address || !publicKey) {
       throw new Error('Log out and log in again to connect this site.')
     }
@@ -107,7 +104,7 @@ function SignMessageRequest({
 }) {
   const { user } = useAuth()
   const { chain } = useContext()
-  const address = profileString(user?.profile?.sui_address)
+  const address = nonEmptyString(user?.profile?.sui_address)
   let dapp = requestDapp
 
   let refusal: Refusal | null = null

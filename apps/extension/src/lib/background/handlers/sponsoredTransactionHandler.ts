@@ -1,7 +1,6 @@
 import {
   executeSponsoredTransaction,
   fetchUnsignedSponsoredTransaction,
-  SponsoredTransactionActions,
   type SponsoredTransactionApiContext,
   SponsoredTransactionError,
   type SponsoredTransactionInput,
@@ -27,8 +26,16 @@ import {
   recordCount,
   recordDuration,
 } from '@evevault/shared/telemetry'
-import { DappError, DappErrorCode } from '@evevault/shared/types'
-import { createLogger, isRecord } from '@evevault/shared/utils'
+import {
+  DappError,
+  DappErrorCode,
+  dappErrorCodeOf,
+} from '@evevault/shared/types'
+import {
+  createLogger,
+  isRecord,
+  parseSponsoredFields,
+} from '@evevault/shared/utils'
 import { SUI_TESTNET_CHAIN, type SuiChain } from '@mysten/wallet-standard'
 import type { Browser } from 'wxt/browser'
 import {
@@ -85,18 +92,14 @@ function gatewayRefusalCode(httpStatus?: number): DappErrorCode | null {
 // wallet-core's refusals of the dApp's input or of the transaction it builds
 // are the dApp's request.
 function sponsoredErrorCode(error: unknown): DappErrorCode {
-  if (error instanceof DappError) return error.code
-  if (error instanceof SponsoredTransactionError) {
-    if (
-      error.code === 'invalid_input' ||
-      error.code === 'verification_failed'
-    ) {
-      return DappErrorCode.INVALID_REQUEST
-    }
-    if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
-    return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
+  if (!(error instanceof SponsoredTransactionError)) {
+    return dappErrorCodeOf(error)
   }
-  return DappErrorCode.INTERNAL_ERROR
+  if (error.code === 'invalid_input' || error.code === 'verification_failed') {
+    return DappErrorCode.INVALID_REQUEST
+  }
+  if (error.httpStatus === 408) return DappErrorCode.TIMEOUT
+  return gatewayRefusalCode(error.httpStatus) ?? DappErrorCode.INTERNAL_ERROR
 }
 
 // The code for a failed execute. Once the signed transaction is sent it may
@@ -162,85 +165,22 @@ function sponsoredApiContext(
 }
 
 // Builds the wallet-core input with only the fields the action uses. Throws
-// when the action is unknown or a field it needs is missing.
-function toSponsoredInput({
-  action,
-  entityId,
-  metadata,
-  on,
-  manifestId,
-  characterIds,
-  name,
-}: EveFrontierSponsoredTransactionMessage['message']): SponsoredTransactionInput {
-  if (
-    action === SponsoredTransactionActions.UPDATE_METADATA &&
-    entityId !== undefined &&
-    metadata
-  ) {
-    return { txAction: action, entityId, metadata }
+// when the action is unknown or a field it needs is missing or mistyped.
+function toSponsoredInput(
+  message: EveFrontierSponsoredTransactionMessage['message'],
+): SponsoredTransactionInput {
+  const parsed = parseSponsoredFields(message.action, message)
+  if (!parsed.ok) {
+    throw new DappError(
+      DappErrorCode.INVALID_REQUEST,
+      `Invalid sponsored transaction request: ${parsed.problem}`,
+    )
   }
-  if (
-    action === SponsoredTransactionActions.SET_POWER_GRID &&
-    entityId !== undefined &&
-    on !== undefined
-  ) {
-    return { txAction: action, entityId, on }
-  }
-  if (action === SponsoredTransactionActions.MANIFEST_CREATE && name?.trim()) {
-    return { txAction: action, name }
-  }
-  if (
-    action === SponsoredTransactionActions.MANIFEST_ATTACH &&
-    entityId !== undefined &&
-    manifestId !== undefined
-  ) {
-    return { txAction: action, entityId, manifestId }
-  }
-  if (
-    action === SponsoredTransactionActions.MANIFEST_DETACH &&
-    entityId !== undefined
-  ) {
-    return { txAction: action, entityId }
-  }
-  if (
-    (action === SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS ||
-      action === SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS) &&
-    manifestId !== undefined &&
-    characterIds !== undefined
-  ) {
-    return { txAction: action, manifestId, characterIds }
-  }
-  throw new DappError(
-    DappErrorCode.INVALID_REQUEST,
-    `Invalid sponsored transaction request: ${action}`,
-  )
-}
-
-// The request fields shown in the approval popup.
-function pendingDetails(
-  input: SponsoredTransactionInput,
-): Pick<
-  PendingSponsoredTransaction,
-  'entityId' | 'metadata' | 'on' | 'manifestId' | 'characterIds' | 'name'
-> {
-  switch (input.txAction) {
-    case SponsoredTransactionActions.UPDATE_METADATA:
-      return { entityId: input.entityId, metadata: input.metadata }
-    case SponsoredTransactionActions.SET_POWER_GRID:
-      return { entityId: input.entityId, on: input.on }
-    case SponsoredTransactionActions.MANIFEST_CREATE:
-      return { name: input.name }
-    case SponsoredTransactionActions.MANIFEST_ATTACH:
-      return { entityId: input.entityId, manifestId: input.manifestId }
-    case SponsoredTransactionActions.MANIFEST_DETACH:
-      return { entityId: input.entityId }
-    case SponsoredTransactionActions.MANIFEST_ADD_CHARACTERS:
-    case SponsoredTransactionActions.MANIFEST_REMOVE_CHARACTERS:
-      return {
-        manifestId: input.manifestId,
-        characterIds: [...input.characterIds],
-      }
-  }
+  // parseSponsoredFields returns exactly the fields this action takes.
+  return {
+    txAction: parsed.action,
+    ...parsed.fields,
+  } as SponsoredTransactionInput
 }
 
 // The account the prepared bytes must be sent from. Throws when wallet-core
@@ -389,6 +329,8 @@ async function handleSponsoredTransaction(
     }
 
     const input = toSponsoredInput(message.message)
+    // The request fields shown in the approval popup.
+    const { txAction, ...details } = input
     log.info('Eve Frontier sponsored transaction request received', {
       chain,
       ...input,
@@ -450,8 +392,8 @@ async function handleSponsoredTransaction(
       chain,
       tenant,
       dapp: permission.context,
-      sponsoredAction: input.txAction,
-      ...pendingDetails(input),
+      sponsoredAction: txAction,
+      ...details,
     }
 
     await setPendingAction(pendingAction)

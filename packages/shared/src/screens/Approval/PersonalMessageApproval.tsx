@@ -1,7 +1,11 @@
 import { SUI_TESTNET_CHAIN } from '@mysten/wallet-standard'
 import { Text } from '#/components'
 import { useSignPopupAuth } from '#/hooks/useSignPopupAuth'
-import { DappErrorCode, type DappRequestContext } from '#/types'
+import {
+  type DappErrorCode,
+  type DappRequestContext,
+  dappErrorCodeOf,
+} from '#/types'
 import { createLogger, toErrorMessage } from '#/utils'
 import { assertCanSign, useWalletSigningContext } from '#/wallet'
 import { SignRequestView } from './SignRequestView'
@@ -122,7 +126,7 @@ export function PersonalMessageApproval({
       await onResult({
         status: 'error',
         error: errorMessage,
-        code: DappErrorCode.INTERNAL_ERROR,
+        code: dappErrorCodeOf(err),
       })
     } finally {
       setLoading(false)

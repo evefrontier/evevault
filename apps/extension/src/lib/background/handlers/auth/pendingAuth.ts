@@ -1,9 +1,7 @@
 import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import { createLogger } from '@evevault/shared/utils'
-import {
-  sendToTab,
-  type TabDocument,
-} from '@/lib/background/messaging/tabMessaging'
+import { sendAuthErrorToTab } from '@/lib/background/messaging/tabAuthError'
+import type { TabDocument } from '@/lib/background/messaging/tabMessaging'
 import { sendAuthError } from './authHelpers'
 
 const log = createLogger()
@@ -57,17 +55,11 @@ export function sendPendingAuthError(
   code: DappErrorCode,
   message = UNLOCK_CANCELLED_MESSAGE,
 ): void {
-  const errorPayload = { message }
   if (pending.type === 'ext') {
-    sendAuthError(pending.id, errorPayload)
+    sendAuthError(pending.id, { message })
   } else {
     for (const id of [pending.id, ...pending.additionalIds]) {
-      sendToTab(pending.target, {
-        id,
-        type: 'auth_error',
-        code,
-        error: errorPayload,
-      })
+      sendAuthErrorToTab(pending.target, id, code, message)
     }
   }
 }

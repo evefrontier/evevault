@@ -53,3 +53,11 @@ export class DappError extends Error {
     this.code = code
   }
 }
+
+/** The code of a thrown error: a DappError's own code, otherwise `fallback`. */
+export function dappErrorCodeOf(
+  error: unknown,
+  fallback: DappErrorCode = DappErrorCode.INTERNAL_ERROR,
+): DappErrorCode {
+  return error instanceof DappError ? error.code : fallback
+}
