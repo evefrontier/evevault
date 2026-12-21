@@ -1,6 +1,11 @@
-import { LockScreen } from '@evevault/shared'
+import { LockScreen, switchTenantAndReload } from '@evevault/shared'
 import { useAuth } from '@evevault/shared/auth'
-import { Button, Heading, Text } from '@evevault/shared/components'
+import {
+  Button,
+  Heading,
+  TenantSelector,
+  Text,
+} from '@evevault/shared/components'
 import { useContext, useDevice } from '@evevault/shared/hooks'
 import {
   ConnectApproval,
@@ -9,6 +14,10 @@ import {
   type PersonalMessageApprovalResult,
   type ReportResult,
 } from '@evevault/shared/screens'
+import {
+  getAvailableTenantIds,
+  getCurrentTenantId,
+} from '@evevault/shared/stores'
 import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import {
   nonEmptyString,
@@ -188,6 +197,8 @@ function PlannedRequest({
   plan: Exclude<DappRequestPlan, { kind: 'reject' }>
 }) {
   const { isLocked, isPinSet, unlock } = useDevice()
+  const { user } = useAuth()
+  const { devMode } = useContext()
 
   // A login from this page comes back here to finish the request.
   useEffect(() => {
@@ -229,10 +240,25 @@ function PlannedRequest({
     )
   }
 
-  return plan.kind === 'connect' ? (
-    <ConnectRequest channel={channel} dapp={plan.dapp} />
-  ) : (
-    <SignMessageRequest channel={channel} {...plan} />
+  const request =
+    plan.kind === 'connect' ? (
+      <ConnectRequest channel={channel} dapp={plan.dapp} />
+    ) : (
+      <SignMessageRequest channel={channel} {...plan} />
+    )
+  if (user) return request
+
+  // Logged out, the approval screen asks for a login: pick its server here.
+  // Switching reloads the page, which reads the request back from the session.
+  return (
+    <div className="flex flex-col items-center gap-4 h-full">
+      <div className="flex-1 w-full">{request}</div>
+      <TenantSelector
+        currentTenantId={getCurrentTenantId()}
+        availableTenantIds={getAvailableTenantIds(devMode)}
+        onServerChange={switchTenantAndReload}
+      />
+    </div>
   )
 }
 
