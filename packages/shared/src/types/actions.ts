@@ -65,7 +65,7 @@ export interface PendingSponsoredTransaction {
   metadata?: PendingSponsoredTransactionMetadata
   on?: boolean
   manifestId?: string
-  characterIds?: number[]
+  characterIds?: readonly number[]
   name?: string
 }
 

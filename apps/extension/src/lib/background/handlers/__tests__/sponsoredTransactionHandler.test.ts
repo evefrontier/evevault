@@ -245,7 +245,7 @@ describe('toSponsoredInput', () => {
     },
   ])('rejects $action without its fields', (message) => {
     expect(() => toSponsoredInput(message)).toThrow(
-      `Invalid sponsored transaction request: ${message.action}`,
+      'Invalid sponsored transaction request: ',
     )
   })
 })

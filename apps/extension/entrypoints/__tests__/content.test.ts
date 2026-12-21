@@ -176,6 +176,23 @@ describe('content bridge message validation', () => {
     ).toBe(false)
   })
 
+  it.each([
+    [{ action: 'set-power-grid', entityId: '1' }],
+    [{ action: 'update-metadata', entityId: '1' }],
+    [{ action: 'manifest-create', name: '   ' }],
+    [{ action: 'online', entityId: '1' }],
+  ])('rejects the sponsored request %o without its fields', (message) => {
+    expect(
+      content.isAllowedPageMessage({
+        __to: 'Eve Vault',
+        id: 'sponsored-id',
+        action:
+          WalletStandardMessageTypes.EVEFRONTIER_SIGN_SPONSORED_TRANSACTION,
+        message,
+      }),
+    ).toBe(false)
+  })
+
   it('rejects sponsored requests without a valid target', () => {
     expect(
       content.isAllowedPageMessage({
