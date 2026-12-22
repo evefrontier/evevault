@@ -1,19 +1,15 @@
-import { SignTransactionFlow } from './SignTransactionFlow'
+import { TransactionApproval } from '@evevault/shared/screens'
+import { usePendingTransaction } from '@/features/wallet/hooks'
 
 function SignTransaction() {
+  const { pending, loadError, storeResult } = usePendingTransaction()
+
   return (
-    <SignTransactionFlow
-      title="Sign Transaction"
-      onSign={async ({ bytes, signature }, storeResult) => {
-        const stored = await storeResult({ status: 'signed', bytes, signature })
-        // A refused write (e.g. missing requestId) must surface as an error so
-        // withSigning skips window.close() and the dApp request isn't stranded.
-        if (!stored) {
-          throw new Error(
-            'Failed to record the signing result. Please try again.',
-          )
-        }
-      }}
+    <TransactionApproval
+      request={pending}
+      loadError={loadError}
+      onResult={(result) => storeResult(result)}
+      onClose={() => window.close()}
     />
   )
 }

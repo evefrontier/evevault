@@ -3,11 +3,7 @@ import type {
   PendingTransaction,
 } from '@evevault/shared/types'
 import { parseTransactionBytes } from '@evevault/shared/utils'
-import { usePendingSignAction } from './usePendingSignAction'
-
-/** Shown in the approval popup when the transaction can't be restored for signing. */
-export const UNREADABLE_TRANSACTION_BLOCKED =
-  'Unable to complete signing: Eve Vault could not read this transaction.'
+import { usePendingAction } from './usePendingSignAction'
 
 // Signs only what was reviewed: never falls back to the raw dApp value.
 export async function parsePendingTransaction(
@@ -29,18 +25,11 @@ export async function parsePendingTransaction(
   }
 }
 
+/** Loads this popup's pending transaction and writes its result to storage. */
 export function usePendingTransaction() {
-  const pendingAction = usePendingSignAction({
+  return usePendingAction({
     parsePending: parsePendingTransaction,
     missingError: 'No pending transaction found',
-    rejectError: 'Transaction rejected by user',
-    rejectFailureError: 'Failed to reject transaction',
-    rejectLogMessage: 'Failed to reject transaction',
     getWindowId: (pending) => pending.windowId,
   })
-
-  return {
-    ...pendingAction,
-    pendingTransaction: pendingAction.pending,
-  }
 }

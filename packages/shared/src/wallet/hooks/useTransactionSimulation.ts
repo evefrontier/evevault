@@ -1,19 +1,19 @@
 import { buildTransactionBytes } from '@evefrontier/wallet-core/crypto'
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
-import { getCurrentTenantId, useContextStore } from '@evevault/shared/stores'
-import { createSuiGraphQLClient } from '@evevault/shared/sui'
-import { createLogger } from '@evevault/shared/utils'
 import {
   classifyBuildFailure,
-  createGraphQLCoinMetadataResolver,
   simulateTransactionOutcome,
   type TransactionSimulation,
-} from '@evevault/shared/wallet'
+} from '@evefrontier/wallet-core/transaction'
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import { Transaction } from '@mysten/sui/transactions'
 import { fromBase64 } from '@mysten/sui/utils'
 import type { SuiChain } from '@mysten/wallet-standard'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { getCurrentTenantId, useContextStore } from '#/stores'
+import { createSuiGraphQLClient } from '#/sui'
+import { createLogger } from '#/utils'
+import { createGraphQLCoinMetadataResolver } from '../utils/coinMetadata'
 
 const log = createLogger()
 

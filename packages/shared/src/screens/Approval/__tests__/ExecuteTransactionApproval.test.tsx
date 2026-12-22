@@ -1,6 +1,6 @@
-import { DappErrorCode } from '@evevault/shared/types'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DappErrorCode } from '#/types'
 
 const {
   mockUseTransactionSigning,
@@ -18,40 +18,38 @@ const {
   mockTimedSuiRpc: vi.fn(<T,>(call: () => Promise<T>) => call()),
 }))
 
-vi.mock('@evevault/shared/telemetry', () => ({
+vi.mock('#/telemetry', () => ({
   recordCount: mockRecordCount,
   recordDuration: mockRecordDuration,
   timedSuiRpc: mockTimedSuiRpc,
 }))
 
-vi.mock('@/features/wallet/hooks', async () => {
-  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
-    await vi.importActual<
-      typeof import('@/features/wallet/hooks/useTransactionSimulation')
-    >('@/features/wallet/hooks/useTransactionSimulation')
-  return {
-    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
-    simulationApproval,
-    useTransactionSigning: mockUseTransactionSigning,
-    useTransactionSimulation: () => null,
-  }
-})
+vi.mock('../useTransactionApproval', () => ({
+  useTransactionApproval: mockUseTransactionSigning,
+}))
 
-vi.mock('@evevault/shared/wallet', () => ({
+vi.mock('#/wallet/hooks/useTransactionSimulation', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('#/wallet/hooks/useTransactionSimulation')
+  >()),
+  useTransactionSimulation: () => null,
+}))
+
+vi.mock('#/wallet', () => ({
   useWalletSigningContext: mockUseWalletSigningContext,
   ADDRESS_ALIAS_MODULE: mockAddressAliasModule,
 }))
 
 // mock useRequireAlias to keep the alias gate open and avoid loading shared's
 // real queryClient (which the react-query mock below doesn't provide).
-vi.mock('@evevault/shared', () => ({
+vi.mock('#/screens/AliasRecoverySetupScreen/useRequireAlias', () => ({
   useRequireAlias: () => ({
     ensureAlias: () => Promise.resolve(true),
     aliasSetupModal: null,
   }),
 }))
 
-vi.mock('@/features/wallet/components/TransactionSimulationPanel', () => ({
+vi.mock('../TransactionSimulationPanel', () => ({
   TransactionSimulationPanel: () => null,
 }))
 
@@ -59,15 +57,14 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: vi.fn(() => ({ invalidateQueries: vi.fn() })),
 }))
 
-vi.mock('@/features/wallet/components/parseExecResult', () => ({
+vi.mock('../parseExecResult', () => ({
   parseExecResult: vi.fn(() => ({
     digest: 'digest123',
     effects: 'effects123',
   })),
 }))
 
-vi.mock('@evevault/shared/screens', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@evevault/shared/screens')>()),
+vi.mock('../SignRequestView', () => ({
   SignRequestView: ({
     children,
     title,
@@ -104,13 +101,12 @@ vi.mock('@evevault/shared/screens', async (importOriginal) => ({
   ),
 }))
 
-vi.mock('@/features/wallet/components/TransactionRiskPanel', () => ({
+vi.mock('../TransactionRiskPanel', () => ({
   TransactionRiskPanel: () => null,
 }))
 
-vi.mock('@evevault/shared/components', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@evevault/shared/components')>()
+vi.mock('#/components', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#/components')>()
   return {
     ...actual,
     Text: ({ children }: { children: React.ReactNode }) => (
@@ -143,8 +139,10 @@ beforeEach(() => {
   })
 })
 
-import { parseExecResult } from '@/features/wallet/components/parseExecResult'
-import SignAndExecuteTransaction from '../SignExecuteTransaction'
+import { ExecuteTransactionApproval } from '../ExecuteTransactionApproval'
+import { parseExecResult } from '../parseExecResult'
+
+const APPROVAL_PROPS = { request: null, onResult: vi.fn(), onClose: vi.fn() }
 
 // Renders with a pending transaction and returns the onSign callback that
 // approving hands to withSigning.
@@ -180,21 +178,21 @@ async function captureOnSign(executeTransaction: () => Promise<unknown>) {
     storeResult: vi.fn(() => Promise.resolve(true)),
     suiClient: execSuiClient,
   })
-  render(<SignAndExecuteTransaction />)
+  render(<ExecuteTransactionApproval {...APPROVAL_PROPS} />)
   fireEvent.click(screen.getByTestId('approve-btn'))
   await waitFor(() => expect(capturedCb).toBeDefined())
   return (result: Record<string, unknown>) =>
     (capturedCb as (r: Record<string, unknown>) => Promise<void>)(result)
 }
 
-describe('SignAndExecuteTransaction', () => {
+describe('ExecuteTransactionApproval', () => {
   it('renders loading state when there is no pending transaction', () => {
-    render(<SignAndExecuteTransaction />)
+    render(<ExecuteTransactionApproval {...APPROVAL_PROPS} />)
     expect(screen.getByText('Loading transaction...')).toBeInTheDocument()
   })
 
   it('renders with the correct title', () => {
-    render(<SignAndExecuteTransaction />)
+    render(<ExecuteTransactionApproval {...APPROVAL_PROPS} />)
     expect(screen.getByTestId('title')).toHaveTextContent(
       'Sign and Execute Transaction',
     )
@@ -233,7 +231,7 @@ describe('SignAndExecuteTransaction', () => {
       storeResult,
       suiClient: execSuiClient,
     })
-    render(<SignAndExecuteTransaction />)
+    render(<ExecuteTransactionApproval {...APPROVAL_PROPS} />)
     fireEvent.click(screen.getByTestId('approve-btn'))
     await waitFor(() => {
       expect(storeResult).toHaveBeenCalledWith({
@@ -296,7 +294,7 @@ describe('SignAndExecuteTransaction', () => {
       storeResult,
       suiClient: execSuiClient,
     })
-    render(<SignAndExecuteTransaction />)
+    render(<ExecuteTransactionApproval {...APPROVAL_PROPS} />)
     fireEvent.click(screen.getByTestId('approve-btn'))
     await waitFor(() => expect(capturedCb).toBeDefined())
     await expect(

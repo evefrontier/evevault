@@ -2,7 +2,7 @@ import { addAddressAliasTx } from '@evefrontier/wallet-core/address-alias'
 import { Transaction } from '@mysten/sui/transactions'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ADDRESS_ALIAS_SIGNING_BLOCKED } from '../../aliasCallGuard'
+import { ADDRESS_ALIAS_SIGNING_BLOCKED } from '#/wallet/aliasCall'
 
 const { mockUseTransactionSigning, mockUseTransactionSimulation } = vi.hoisted(
   () => ({
@@ -11,39 +11,35 @@ const { mockUseTransactionSigning, mockUseTransactionSimulation } = vi.hoisted(
   }),
 )
 
-vi.mock('@/features/wallet/hooks', async () => {
-  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
-    await vi.importActual<
-      typeof import('@/features/wallet/hooks/useTransactionSimulation')
-    >('@/features/wallet/hooks/useTransactionSimulation')
-  return {
-    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
-    simulationApproval,
-    UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
-    useTransactionSigning: mockUseTransactionSigning,
-    useTransactionSimulation: mockUseTransactionSimulation,
-  }
-})
+vi.mock('../useTransactionApproval', () => ({
+  useTransactionApproval: mockUseTransactionSigning,
+}))
 
-vi.mock('@evevault/shared/wallet', () => ({
+vi.mock('#/wallet/hooks/useTransactionSimulation', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('#/wallet/hooks/useTransactionSimulation')
+  >()),
+  useTransactionSimulation: mockUseTransactionSimulation,
+}))
+
+vi.mock('#/wallet', () => ({
   useWalletSigningContext: () => ({ suiClient: {}, chain: 'sui:testnet' }),
 }))
 
-vi.mock('@evevault/shared', () => ({
+vi.mock('#/screens/AliasRecoverySetupScreen/useRequireAlias', () => ({
   useRequireAlias: () => ({
     ensureAlias: () => Promise.resolve(true),
     aliasSetupModal: null,
   }),
 }))
 
-vi.mock('@/features/wallet/components/TransactionSimulationPanel', () => ({
+vi.mock('../TransactionSimulationPanel', () => ({
   TransactionSimulationPanel: ({ state }: { state: unknown }) => (
     <div data-testid="simulation-panel">{JSON.stringify(state)}</div>
   ),
 }))
 
-vi.mock('@evevault/shared/screens', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@evevault/shared/screens')>()),
+vi.mock('../SignRequestView', () => ({
   SignRequestView: ({
     children,
     title,
@@ -94,15 +90,14 @@ vi.mock('@evevault/shared/screens', async (importOriginal) => ({
   ),
 }))
 
-vi.mock('@/features/wallet/components/TransactionRiskPanel', () => ({
+vi.mock('../TransactionRiskPanel', () => ({
   TransactionRiskPanel: ({ findings }: { findings: unknown[] }) => (
     <div data-testid="risk-panel">{findings.length} findings</div>
   ),
 }))
 
-vi.mock('@evevault/shared/components', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@evevault/shared/components')>()
+vi.mock('#/components', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#/components')>()
   return {
     ...actual,
     Text: ({ children }: { children: React.ReactNode }) => (
@@ -125,6 +120,8 @@ function stubSigning(overrides: Record<string, unknown> = {}) {
   })
 }
 
+const APPROVAL_PROPS = { request: null, onResult: vi.fn(), onClose: vi.fn() }
+
 const SUCCESS_STATE = { status: 'ready', simulation: { status: 'success' } }
 
 // A serialized transaction with no commands.
@@ -135,10 +132,16 @@ beforeEach(() => {
   mockUseTransactionSimulation.mockReturnValue(null)
 })
 
-describe('SignTransactionFlow', () => {
+describe('TransactionApprovalFlow', () => {
   it('shows loading state when there is no pending transaction', () => {
     stubSigning()
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByText('Loading transaction...')).toBeInTheDocument()
   })
 
@@ -154,7 +157,13 @@ describe('SignTransactionFlow', () => {
         account: { address: '0xabc' },
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByRole('tab', { name: 'Outcome' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Payload' })).toBeInTheDocument()
     expect(
@@ -175,7 +184,13 @@ describe('SignTransactionFlow', () => {
         account: { address: '0xabc' },
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     const warningsTab = screen.getByRole('tab', { name: /Warnings/ })
     expect(warningsTab).toBeInTheDocument()
     // Risk panel lives in the (inactive) Warnings tab until it's selected.
@@ -195,7 +210,13 @@ describe('SignTransactionFlow', () => {
         account: { address: '0xabc' },
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('ack-required')).toBeInTheDocument()
   })
 
@@ -210,7 +231,13 @@ describe('SignTransactionFlow', () => {
         account: { address: '0xabc' },
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
   })
 
@@ -237,7 +264,13 @@ describe('SignTransactionFlow', () => {
         events: [],
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('ack-required')).toBeInTheDocument()
   })
 
@@ -257,7 +290,13 @@ describe('SignTransactionFlow', () => {
       },
     })
     mockUseTransactionSimulation.mockReturnValue(state)
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('approve-btn')).toBeDisabled()
     expect(
       screen.queryByTestId('approve-blocked-reason'),
@@ -280,7 +319,13 @@ describe('SignTransactionFlow', () => {
       status: 'unavailable',
       reason: 'network down',
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('approve-btn')).toBeEnabled()
     expect(screen.getByTestId('ack-required')).toHaveTextContent(
       'could not be simulated',
@@ -302,7 +347,13 @@ describe('SignTransactionFlow', () => {
       },
     })
     mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('high-gas-budget')).toHaveTextContent('50 SUI')
     expect(screen.getByTestId('ack-required')).toHaveTextContent(
       'up to 50 SUI on gas',
@@ -327,7 +378,13 @@ describe('SignTransactionFlow', () => {
       },
     })
     mockUseTransactionSimulation.mockReturnValue(SUCCESS_STATE)
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.queryByTestId('high-gas-budget')).not.toBeInTheDocument()
     expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
   })
@@ -354,13 +411,37 @@ describe('SignTransactionFlow', () => {
         events: [],
       },
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.queryByTestId('ack-required')).not.toBeInTheDocument()
+  })
+
+  it('hands the request and callbacks to the approval hook', () => {
+    stubSigning()
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
+    expect(mockUseTransactionSigning).toHaveBeenCalledWith(APPROVAL_PROPS)
   })
 
   it('passes the title through to SignRequestView', () => {
     stubSigning()
-    render(<SignTransactionFlow title="Custom Title" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Custom Title"
+        onSign={vi.fn()}
+      />,
+    )
     expect(screen.getByTestId('title')).toHaveTextContent('Custom Title')
   })
 
@@ -377,7 +458,13 @@ describe('SignTransactionFlow', () => {
       },
       handleReject,
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
     fireEvent.click(screen.getByTestId('reject-btn'))
     expect(handleReject).toHaveBeenCalledTimes(1)
   })
@@ -396,7 +483,13 @@ describe('SignTransactionFlow', () => {
       withSigning,
     })
     const onSign = vi.fn()
-    render(<SignTransactionFlow title="Sign Transaction" onSign={onSign} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={onSign}
+      />,
+    )
     fireEvent.click(screen.getByTestId('approve-btn'))
     await waitFor(() =>
       expect(withSigning).toHaveBeenCalledWith(expect.any(Function)),
@@ -426,7 +519,13 @@ describe('SignTransactionFlow', () => {
       },
       withSigning,
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
 
     expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
       ADDRESS_ALIAS_SIGNING_BLOCKED,
@@ -464,10 +563,16 @@ describe('SignTransactionFlow', () => {
       withSigning,
       handleReject,
     })
-    render(<SignTransactionFlow title="Sign Transaction" onSign={vi.fn()} />)
+    render(
+      <TransactionApprovalFlow
+        {...APPROVAL_PROPS}
+        title="Sign Transaction"
+        onSign={vi.fn()}
+      />,
+    )
 
     expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
-      'unreadable transaction',
+      UNREADABLE_TRANSACTION_BLOCKED,
     )
     expect(screen.getByTestId('approve-btn')).toBeDisabled()
     expect(screen.getByRole('tab', { name: 'Payload' })).toBeInTheDocument()
@@ -484,4 +589,7 @@ describe('SignTransactionFlow', () => {
 })
 
 // Keep the import here so vi.mock hoisting works correctly with dynamic import below
-import { SignTransactionFlow } from '../SignTransactionFlow'
+import {
+  TransactionApprovalFlow,
+  UNREADABLE_TRANSACTION_BLOCKED,
+} from '../TransactionApprovalFlow'

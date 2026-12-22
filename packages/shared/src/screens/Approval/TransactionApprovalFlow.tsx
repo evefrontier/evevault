@@ -3,39 +3,48 @@ import {
   requiresAcknowledgement,
   reviewTransaction,
 } from '@evefrontier/wallet-core/transaction'
-import { useRequireAlias } from '@evevault/shared'
-import Json from '@evevault/shared/components/Json'
-import { SignRequestView } from '@evevault/shared/screens'
-import { useWalletSigningContext } from '@evevault/shared/wallet'
-import {
-  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
-  simulationApproval,
-  UNREADABLE_TRANSACTION_BLOCKED,
-  useTransactionSigning,
-  useTransactionSimulation,
-} from '@/features/wallet/hooks'
-import type {
-  SignResult,
-  StoreResult,
-} from '@/features/wallet/hooks/useTransactionSigning'
+import Json from '#/components/Json'
+import { useRequireAlias } from '#/screens/AliasRecoverySetupScreen/useRequireAlias'
+import { useWalletSigningContext } from '#/wallet'
 import {
   ADDRESS_ALIAS_SIGNING_BLOCKED,
   transactionContainsAddressAliasCall,
-} from '../aliasCallGuard'
-import { highGasBudgetSui } from '../gasBudgetGuard'
+} from '#/wallet/aliasCall'
+import { highGasBudgetSui } from '#/wallet/gasBudgetGuard'
+import {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  simulationApproval,
+  useTransactionSimulation,
+} from '#/wallet/hooks/useTransactionSimulation'
 import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
+import { SignRequestView } from './SignRequestView'
 import { TransactionRiskPanel } from './TransactionRiskPanel'
 import { TransactionSimulationPanel } from './TransactionSimulationPanel'
+import type { ReportResult } from './useApprovalState'
+import {
+  type SignResult,
+  type TransactionApprovalProps,
+  type TransactionApprovalResult,
+  useTransactionApproval,
+} from './useTransactionApproval'
 
-interface SignTransactionFlowProps {
+/** Shown in the approval popup when the transaction can't be restored for signing. */
+export const UNREADABLE_TRANSACTION_BLOCKED =
+  'Unable to complete signing: Eve Vault could not read this transaction.'
+
+type TransactionApprovalFlowProps = TransactionApprovalProps & {
   title: string
-  onSign: (result: SignResult, storeResult: StoreResult) => Promise<void>
+  onSign: (
+    result: SignResult,
+    storeResult: ReportResult<TransactionApprovalResult>,
+  ) => Promise<void>
 }
 
-export function SignTransactionFlow({
+export function TransactionApprovalFlow({
   title,
   onSign,
-}: SignTransactionFlowProps) {
+  ...approval
+}: TransactionApprovalFlowProps) {
   const { suiClient, chain, getSenderAddress, senderAddress } =
     useWalletSigningContext()
   const {
@@ -46,7 +55,7 @@ export function SignTransactionFlow({
     handleReject,
     withSigning,
     storeResult,
-  } = useTransactionSigning()
+  } = useTransactionApproval(approval)
 
   const simulation = useTransactionSimulation({
     payload: pendingTransaction?.transaction ?? null,

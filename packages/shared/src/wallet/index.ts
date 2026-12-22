@@ -35,12 +35,19 @@ export { useAliasProvisioning } from './hooks/useAliasProvisioning'
 export { useBalance } from './hooks/useBalance'
 export { useSendToken } from './hooks/useSendToken'
 export { useTransactionHistory } from './hooks/useTransactionHistory'
+export {
+  SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+  type SimulationState,
+  simulationApproval,
+  useTransactionSimulation,
+} from './hooks/useTransactionSimulation'
 export { useWalletSigningContext } from './hooks/useWalletSigningContext'
 export {
   signAndExecuteTransaction,
   TransactionFailedError,
 } from './signAndExecute'
 export { signForChain } from './signForChain'
+export { signingErrorCode } from './signingErrorCode'
 export type { CoinMetadataQueryResponse } from './types/coinMetadata'
 export type { BalanceAndMetadataResponse } from './types/graphql'
 export {
