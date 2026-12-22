@@ -26,12 +26,14 @@ import {
 
 const {
   mockEncrypt,
+  mockEncryptAndKeepKey,
   mockEncryptWithKey,
   mockApplyZKProof,
   mockSignTransaction,
   mockSignPersonalMessage,
 } = vi.hoisted(() => ({
   mockEncrypt: vi.fn(),
+  mockEncryptAndKeepKey: vi.fn(),
   mockEncryptWithKey: vi.fn(),
   mockApplyZKProof: vi.fn(),
   mockSignTransaction: vi.fn(),
@@ -45,6 +47,7 @@ vi.mock('@evevault/shared', async (importActual) => {
   return {
     ...actual,
     encrypt: mockEncrypt,
+    encryptAndKeepKey: mockEncryptAndKeepKey,
     encryptWithKey: mockEncryptWithKey,
   }
 })
@@ -92,13 +95,14 @@ beforeEach(async () => {
   const actual =
     await vi.importActual<typeof import('@evevault/shared')>('@evevault/shared')
   mockEncrypt.mockImplementation(actual.encrypt)
+  mockEncryptAndKeepKey.mockImplementation(actual.encryptAndKeepKey)
 })
 
 // ── CREATE_KEYPAIR rollback ──────────────────────────────────────────────────
 
 describe('Keeper CREATE_KEYPAIR rollback', () => {
   it('leaves the vault locked when key encryption fails', async () => {
-    mockEncrypt.mockRejectedValueOnce(new Error('encrypt failed'))
+    mockEncryptAndKeepKey.mockRejectedValueOnce(new Error('encrypt failed'))
 
     const resp = await dispatch({
       type: KeeperMessageTypes.CREATE_KEYPAIR,
