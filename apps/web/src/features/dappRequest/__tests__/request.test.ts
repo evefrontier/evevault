@@ -13,6 +13,7 @@ import {
   openAsPopup,
   personalMessagePayload,
   resetPopup,
+  transactionPayload,
 } from './testRequest'
 
 function loadOk() {
@@ -100,22 +101,34 @@ describe('loadDappRequest', () => {
     })
   })
 
-  it('refuses transactions, which the web does not sign', () => {
+  it.each([
+    'sign-transaction',
+    'sign-and-execute-transaction',
+  ] as const)('plans a %s request, leaving the connection to be checked after login', (type) => {
+    openAsPopup(encodeRequest({ payload: transactionPayload(type) }))
+
+    expect(loadOk().plan).toEqual({
+      kind: type,
+      dapp: { origin: APP_ORIGIN, url: APP_URL, title: 'Test dApp' },
+      chain: 'sui:testnet',
+      address: ADDRESS,
+      transaction: '{"version":2}',
+    })
+  })
+
+  it.each([
+    ['an unknown chain', { chain: 'sui:moon' }],
+    ['an empty transaction', { transaction: '' }],
+  ])('refuses a transaction request with %s', (_label, overrides) => {
     openAsPopup(
       encodeRequest({
-        payload: {
-          type: 'sign-transaction',
-          transaction: 'tx',
-          address: ADDRESS,
-          chain: 'sui:testnet',
-          session: 'session',
-        },
+        payload: transactionPayload('sign-transaction', overrides),
       }),
     )
 
     expect(loadOk().plan).toMatchObject({
       kind: 'reject',
-      code: DappErrorCode.UNSUPPORTED,
+      code: DappErrorCode.INVALID_REQUEST,
     })
   })
 })

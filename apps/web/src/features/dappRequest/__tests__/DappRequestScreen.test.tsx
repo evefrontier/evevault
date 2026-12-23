@@ -10,6 +10,7 @@ import {
   openAsPopup,
   personalMessagePayload,
   resetPopup,
+  transactionPayload,
 } from './testRequest'
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +22,13 @@ const mocks = vi.hoisted(() => ({
   signResult: null as null | Record<string, unknown>,
   confirmed: true,
   switchTenantAndReload: vi.fn(),
+  approvalRequest: undefined as unknown,
+  parseTransactionBytes: vi.fn(),
+}))
+
+vi.mock('@evevault/shared/utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@evevault/shared/utils')>()),
+  parseTransactionBytes: mocks.parseTransactionBytes,
 }))
 
 vi.mock('../handshake', () => ({
@@ -58,33 +66,42 @@ type StubProps = {
 }
 
 vi.mock('@evevault/shared/screens', () => {
-  const Stub = ({ name, onResult }: StubProps & { name: string }) => (
-    <div>
-      <p>{name}</p>
-      <button
-        type="button"
-        onClick={() =>
-          onResult(
-            name === 'connect'
-              ? { status: 'connected' }
-              : (mocks.signResult ?? {}),
-          ).catch(() => undefined)
-        }
-      >
-        Approve
-      </button>
-      <button
-        type="button"
-        onClick={() => onResult({ status: 'rejected', error: 'Declined' })}
-      >
-        Reject
-      </button>
-    </div>
-  )
+  const Stub = ({ name, request, onResult }: StubProps & { name: string }) => {
+    mocks.approvalRequest = request
+    return (
+      <div>
+        <p>{name}</p>
+        <button
+          type="button"
+          onClick={() =>
+            onResult(
+              name === 'connect'
+                ? { status: 'connected' }
+                : (mocks.signResult ?? {}),
+            ).catch(() => undefined)
+          }
+        >
+          Approve
+        </button>
+        <button
+          type="button"
+          onClick={() => onResult({ status: 'rejected', error: 'Declined' })}
+        >
+          Reject
+        </button>
+      </div>
+    )
+  }
   return {
     ConnectApproval: (props: StubProps) => <Stub name="connect" {...props} />,
     PersonalMessageApproval: (props: StubProps) => (
       <Stub name="sign" {...props} />
+    ),
+    TransactionApproval: (props: StubProps) => (
+      <Stub name="sign-transaction" {...props} />
+    ),
+    ExecuteTransactionApproval: (props: StubProps) => (
+      <Stub name="execute-transaction" {...props} />
     ),
   }
 })
@@ -93,6 +110,12 @@ import { DappRequestScreen } from '../DappRequestScreen'
 
 const loggedIn = {
   profile: { sui_address: ADDRESS, sui_public_key: 'public-key' },
+}
+
+const PARSED = {
+  transactionForSigning: '{"restored":true}',
+  displayValue: '{"shown":true}',
+  reviewValue: { commands: [] },
 }
 
 function replyOf(postMessage: ReturnType<typeof vi.fn>) {
@@ -108,6 +131,8 @@ beforeEach(() => {
   mocks.signResult = null
   mocks.confirmed = true
   mocks.switchTenantAndReload.mockReset()
+  mocks.approvalRequest = undefined
+  mocks.parseTransactionBytes.mockReset().mockResolvedValue(PARSED)
 })
 
 afterEach(resetPopup)
@@ -389,5 +414,158 @@ describe('DappRequestScreen', () => {
         expect(replyOf(postMessage).reason).toMatch(/^invalid_request: /),
       )
     })
+  })
+
+  describe('signing a transaction for a connected site', () => {
+    beforeEach(() => connectSite())
+
+    function openTransaction(
+      type:
+        | 'sign-transaction'
+        | 'sign-and-execute-transaction' = 'sign-transaction',
+    ) {
+      const postMessage = openAsPopup(
+        encodeRequest({ payload: transactionPayload(type) }),
+      )
+      render(<DappRequestScreen />)
+      return postMessage
+    }
+
+    it('shows the reviewed transaction, read from what the site sent', async () => {
+      openTransaction()
+
+      await screen.findByText('sign-transaction')
+      await waitFor(() =>
+        expect(mocks.approvalRequest).toEqual({
+          transaction: '{"restored":true}',
+          displayValue: '{"shown":true}',
+          reviewValue: { commands: [] },
+          chain: 'sui:testnet',
+          account: { address: ADDRESS },
+          dapp: expect.objectContaining({ origin: APP_ORIGIN }),
+        }),
+      )
+      expect(mocks.parseTransactionBytes).toHaveBeenCalledWith('{"version":2}')
+    })
+
+    it('leaves nothing to sign when the transaction cannot be restored', async () => {
+      mocks.parseTransactionBytes.mockResolvedValue({
+        displayValue: '{"version":2}',
+        reviewValue: undefined,
+      })
+      openTransaction()
+
+      await waitFor(() =>
+        expect(mocks.approvalRequest).toMatchObject({ transaction: null }),
+      )
+    })
+
+    it('replies with the signature', async () => {
+      mocks.signResult = {
+        status: 'signed',
+        bytes: 'Ynl0ZXM=',
+        signature: 'sig',
+      }
+      const postMessage = openTransaction()
+
+      fireEvent.click(await screen.findByText('Approve'))
+
+      await waitFor(() =>
+        expect(replyOf(postMessage)).toEqual({
+          type: 'resolve',
+          data: {
+            type: 'sign-transaction',
+            bytes: 'Ynl0ZXM=',
+            signature: 'sig',
+          },
+        }),
+      )
+    })
+
+    it('replies with the digest and effects once executed', async () => {
+      mocks.signResult = {
+        status: 'signed_and_executed',
+        bytes: 'Ynl0ZXM=',
+        signature: 'sig',
+        digest: 'digest',
+        effects: 'ZWZmZWN0cw==',
+      }
+      const postMessage = openTransaction('sign-and-execute-transaction')
+
+      fireEvent.click(await screen.findByText('Approve'))
+
+      await waitFor(() =>
+        expect(replyOf(postMessage)).toEqual({
+          type: 'resolve',
+          data: {
+            type: 'sign-and-execute-transaction',
+            bytes: 'Ynl0ZXM=',
+            signature: 'sig',
+            digest: 'digest',
+            effects: 'ZWZmZWN0cw==',
+          },
+        }),
+      )
+    })
+
+    it('sends nothing while the transaction is being submitted', async () => {
+      mocks.signResult = { status: 'submitting' }
+      const postMessage = openTransaction('sign-and-execute-transaction')
+
+      fireEvent.click(await screen.findByText('Approve'))
+
+      await screen.findByText('execute-transaction')
+      expect(postMessage).not.toHaveBeenCalled()
+    })
+
+    it('declining returns user_rejected', async () => {
+      const postMessage = openTransaction()
+
+      fireEvent.click(await screen.findByText('Reject'))
+
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toBe('user_rejected: Declined'),
+      )
+    })
+
+    it('a failure returns its code', async () => {
+      mocks.signResult = {
+        status: 'error',
+        error: 'Check it before retrying',
+        code: 'outcome_unknown',
+      }
+      const postMessage = openTransaction('sign-and-execute-transaction')
+
+      fireEvent.click(await screen.findByText('Approve'))
+
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toBe(
+          'outcome_unknown: Check it before retrying',
+        ),
+      )
+    })
+
+    it('returns invalid_request when the transaction cannot be read', async () => {
+      mocks.parseTransactionBytes.mockRejectedValue(new Error('bad'))
+      const postMessage = openTransaction()
+
+      await waitFor(() =>
+        expect(replyOf(postMessage).reason).toBe(
+          'invalid_request: This transaction could not be read.',
+        ),
+      )
+    })
+  })
+
+  it('refuses a transaction from an unconnected site without showing it', async () => {
+    const postMessage = openAsPopup(
+      encodeRequest({ payload: transactionPayload() }),
+    )
+    render(<DappRequestScreen />)
+
+    await waitFor(() =>
+      expect(replyOf(postMessage).reason).toMatch(/^not_connected: /),
+    )
+    expect(screen.queryByText('Approve')).toBeNull()
   })
 })

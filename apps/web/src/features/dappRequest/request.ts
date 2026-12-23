@@ -20,6 +20,14 @@ export type DappRequestPlan =
       address: string
       message: Uint8Array
     }
+  | {
+      kind: 'sign-transaction' | 'sign-and-execute-transaction'
+      dapp: DappRequestContext
+      chain: SuiChain
+      address: string
+      /** The transaction as the site serialized it, still to be parsed. */
+      transaction: string
+    }
 
 export type LoadedDappRequest =
   | { ok: true; channel: WalletPostMessageChannel; plan: DappRequestPlan }
@@ -46,11 +54,23 @@ function planRequest(
   const { payload } = request
   if (payload.type === 'connect') return { kind: 'connect', dapp }
 
-  if (payload.type !== 'sign-personal-message') {
+  if (
+    payload.type === 'sign-transaction' ||
+    payload.type === 'sign-and-execute-transaction'
+  ) {
+    if (!isSuiChain(payload.chain) || !payload.transaction) {
+      return {
+        kind: 'reject',
+        code: DappErrorCode.INVALID_REQUEST,
+        message: 'The transaction request is malformed.',
+      }
+    }
     return {
-      kind: 'reject',
-      code: DappErrorCode.UNSUPPORTED,
-      message: 'EVE Vault on the web can only sign messages.',
+      kind: payload.type,
+      dapp,
+      chain: payload.chain,
+      address: payload.address,
+      transaction: payload.transaction,
     }
   }
 
