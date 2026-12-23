@@ -1,6 +1,10 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
-import { storeJwt } from '@evevault/shared'
-import { exchangeCodeForToken } from '@evevault/shared/auth'
+import { getTenantConfig, storeJwt } from '@evevault/shared'
+import {
+  exchangeCodeForToken,
+  prefetchIdTokenVerification,
+  warmApiConnection,
+} from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
   isAvailableTenantId,
@@ -386,6 +390,13 @@ function launchOAuthLogin({
   tenantId: TenantId
 }) {
   const startedAt = Date.now()
+  // While the user is on the IdP page, fetch what the callback needs next:
+  // FusionAuth's issuer and signing keys (otherwise two serial round trips
+  // after the token exchange; this also opens the connection the exchange
+  // reuses) and a warm connection to the vault API for the zkLogin address
+  // lookup that follows.
+  prefetchIdTokenVerification(tenantId)
+  warmApiConnection(getTenantConfig(tenantId).tier)
   browser.identity
     .launchWebAuthFlow({ url: authUrl.toString(), interactive: true })
     .then((responseUrl) => {

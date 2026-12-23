@@ -62,6 +62,21 @@ async function getIssuerForServer(serverUrl: string): Promise<string> {
 }
 
 /**
+ * Starts fetching the tenant's OIDC issuer and signing keys so a later
+ * verifyIdTokenForTenant finds them cached. The extension calls this when it
+ * opens the IdP window: otherwise both documents are fetched one after the
+ * other after the token exchange, while the user waits for the wallet.
+ * Verification itself is unchanged: same issuer check, same JWKS (jose reuses
+ * keys it fetched here, and refetches on an unknown kid as before).
+ */
+export function prefetchIdTokenVerification(tenantId: TenantId): void {
+  const { serverUrl } = getTenantConfig(tenantId)
+  void getIssuerForServer(serverUrl).catch(() => {})
+  const jwks = getJwksForServer(serverUrl)
+  if (!jwks.fresh && !jwks.reloading) void jwks.reload().catch(() => {})
+}
+
+/**
  * Verifies an id_token's signature against the given tenant's FusionAuth JWKS.
  * Throws on any failure (bad signature, wrong issuer/audience, expired token,
  * or an unreachable/invalid JWKS/metadata endpoint) — callers must treat this

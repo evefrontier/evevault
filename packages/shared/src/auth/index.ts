@@ -1,6 +1,6 @@
 export { getUserManager, redirectToFusionAuthLogout } from './authConfig'
 export { exchangeCodeForToken } from './exchangeCode'
-export { getApiContext } from './getApiContext'
+export { getApiContext, warmApiConnection } from './getApiContext'
 export {
   clearZkLoginAddressCache,
   getZkLoginAddress,
@@ -22,5 +22,8 @@ export * from './stores/authStore'
 export * from './types'
 export { userToJwtResponse } from './userToJwtResponse'
 export * from './utils/authStoreUtils'
-export { verifyIdTokenForTenant } from './verifyJwt'
+export {
+  prefetchIdTokenVerification,
+  verifyIdTokenForTenant,
+} from './verifyJwt'
 export { resolveVendedIdTokenForZkProof } from './zkJwt'
