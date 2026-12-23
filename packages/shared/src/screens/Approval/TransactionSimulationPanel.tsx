@@ -1,13 +1,13 @@
-import { Text } from '@evevault/shared/components'
-import Json from '@evevault/shared/components/Json'
-import { formatAddress, formatDisplayAmount } from '@evevault/shared/utils'
+import { Text } from '#/components'
+import Json from '#/components/Json'
+import { formatAddress, formatDisplayAmount } from '#/utils'
 import type {
   SimulatedBalanceChange,
   SimulatedEvent,
   SimulatedObjectChange,
   TransactionSimulation,
-} from '@evevault/shared/wallet'
-import type { SimulationState } from '@/features/wallet/hooks'
+} from '#/wallet'
+import type { SimulationState } from '#/wallet/hooks/useTransactionSimulation'
 
 // The tab that hosts this content supplies the border and heading, so the
 // panel itself is just a vertical stack.
@@ -221,6 +221,7 @@ function OutcomeBody({
         <div className="flex flex-col gap-1">
           <SectionLabel>Events ({simulation.events.length})</SectionLabel>
           {simulation.events.map((event, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: events have no id, and the list never reorders
             <EventRow key={`${event.type}:${i}`} event={event} />
           ))}
         </div>

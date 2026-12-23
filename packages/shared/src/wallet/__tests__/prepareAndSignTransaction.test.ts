@@ -13,7 +13,7 @@ vi.mock('@mysten/sui/transactions', () => ({
   Transaction: { from: mockTransactionFrom },
 }))
 
-import { prepareAndSignTransaction } from '../transactionSigning'
+import { prepareAndSignTransaction } from '../prepareAndSignTransaction'
 
 function baseAuth(overrides: Record<string, unknown> = {}) {
   return {
@@ -24,13 +24,7 @@ function baseAuth(overrides: Record<string, unknown> = {}) {
   }
 }
 
-const BASE_PENDING = {
-  windowId: 1,
-  transaction: 'base64tx',
-  requestId: 'r1',
-  chain: 'sui:testnet',
-  account: { address: '0xabc' },
-} as Parameters<typeof prepareAndSignTransaction>[0]['pendingTransaction']
+const BASE_PENDING = { transaction: 'base64tx' }
 
 describe('prepareAndSignTransaction', () => {
   function baseArgs(overrides: Record<string, unknown> = {}) {
@@ -87,7 +81,7 @@ describe('prepareAndSignTransaction', () => {
     )
   })
 
-  it('builds and signs the transaction, returning txb, bytes, signature and windowId', async () => {
+  it('builds and signs the transaction, returning txb, bytes and signature', async () => {
     const fakeTxb = { mock: 'txb' }
     const fakeTxObject = { parsed: true }
     mockTransactionFrom.mockReturnValue(fakeTxObject)
@@ -114,7 +108,6 @@ describe('prepareAndSignTransaction', () => {
       txb: fakeTxb,
       bytes: 'b64bytes',
       signature: 'sig',
-      windowId: 1,
     })
   })
 })

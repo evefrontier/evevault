@@ -1,3 +1,4 @@
+import { UNREADABLE_TRANSACTION_BLOCKED } from '@evevault/shared/screens'
 import { DappErrorCode } from '@evevault/shared/types'
 import { parseTransactionBytes } from '@evevault/shared/utils'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -30,36 +31,25 @@ vi.mock('../../aliasCallGuard', async (importOriginal) => {
   }
 })
 
-vi.mock('@/features/wallet/hooks', async () => {
-  const { SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT, simulationApproval } =
-    await vi.importActual<
-      typeof import('@/features/wallet/hooks/useTransactionSimulation')
-    >('@/features/wallet/hooks/useTransactionSimulation')
-  const { signingErrorCode } = await vi.importActual<
-    typeof import('@/features/wallet/hooks/usePendingSignAction')
-  >('@/features/wallet/hooks/usePendingSignAction')
+vi.mock('@/features/wallet/hooks', () => ({
+  usePendingSignAction: mockUsePendingSignAction,
+}))
+
+vi.mock('@evevault/shared/wallet', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@evevault/shared/wallet')>()
   return {
-    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
-    simulationApproval,
-    signingErrorCode,
-    UNREADABLE_TRANSACTION_BLOCKED: 'unreadable transaction',
-    usePendingSignAction: mockUsePendingSignAction,
+    isAliasEnforcementError: actual.isAliasEnforcementError,
+    SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT:
+      actual.SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
+    signingErrorCode: actual.signingErrorCode,
+    simulationApproval: actual.simulationApproval,
     useTransactionSimulation: mockUseTransactionSimulation,
+    useWalletSigningContext: mockUseWalletSigningContext,
+    ADDRESS_ALIAS_MODULE: mockAddressAliasModule,
+    isAliasEnforcementFeatureEnabled: () => false,
   }
 })
-
-vi.mock('@/features/wallet/components/TransactionSimulationPanel', () => ({
-  TransactionSimulationPanel: () => null,
-}))
-
-vi.mock('@evevault/shared/wallet', async (importOriginal) => ({
-  isAliasEnforcementError: (
-    await importOriginal<typeof import('@evevault/shared/wallet')>()
-  ).isAliasEnforcementError,
-  useWalletSigningContext: mockUseWalletSigningContext,
-  ADDRESS_ALIAS_MODULE: mockAddressAliasModule,
-  isAliasEnforcementFeatureEnabled: () => false,
-}))
 
 vi.mock('@evevault/shared/utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@evevault/shared/utils')>()
@@ -80,6 +70,8 @@ vi.mock('@evevault/shared/utils', async (importOriginal) => {
 
 vi.mock('@evevault/shared/screens', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@evevault/shared/screens')>()),
+  TransactionRiskPanel: () => null,
+  TransactionSimulationPanel: () => null,
   SignRequestView: ({
     children,
     hasPending,
@@ -128,10 +120,6 @@ vi.mock('@evevault/shared/screens', async (importOriginal) => ({
       </button>
     </div>
   ),
-}))
-
-vi.mock('@/features/wallet/components/TransactionRiskPanel', () => ({
-  TransactionRiskPanel: () => null,
 }))
 
 vi.mock('@evevault/shared/components', async (importOriginal) => {
@@ -438,7 +426,7 @@ describe('SignSponsoredTransaction', () => {
     })
     await renderSignSponsored()
     expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
-      'unreadable transaction',
+      UNREADABLE_TRANSACTION_BLOCKED,
     )
     expect(screen.getByTestId('approve-btn')).toBeDisabled()
     expect(mockContainsAlias).not.toHaveBeenCalled()
@@ -455,7 +443,7 @@ describe('SignSponsoredTransaction', () => {
     })
     await renderSignSponsored()
     expect(screen.getByTestId('approve-blocked-reason')).toHaveTextContent(
-      'unreadable transaction',
+      UNREADABLE_TRANSACTION_BLOCKED,
     )
     expect(screen.getByTestId('approve-btn')).toBeDisabled()
     expect(mockContainsAlias).not.toHaveBeenCalled()

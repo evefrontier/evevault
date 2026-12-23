@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useTransactionSimulation } from '@/features/wallet/hooks/useTransactionSimulation'
+import { useTransactionSimulation } from '../useTransactionSimulation'
 
 const {
   mockBuildTransactionBytes,
@@ -44,7 +44,7 @@ vi.mock('@mysten/sui/transactions', () => ({
   Transaction: { from: vi.fn((payload: string) => ({ payload })) },
 }))
 
-vi.mock('@evevault/shared/stores', () => {
+vi.mock('#/stores', () => {
   const useContextStore = (selector: () => string) => selector()
   useContextStore.persist = {
     hasHydrated: () => contextStore.hydrated,
@@ -59,18 +59,21 @@ vi.mock('@evevault/shared/stores', () => {
   }
 })
 
-vi.mock('@evevault/shared/sui', () => ({
+vi.mock('#/sui', () => ({
   createSuiGraphQLClient: mockCreateSuiGraphQLClient,
 }))
 
-vi.mock('@evevault/shared/wallet', () => ({
+vi.mock('@evefrontier/wallet-core/transaction', () => ({
   simulateTransactionOutcome: mockSimulateTransactionOutcome,
   classifyBuildFailure: mockClassifyBuildFailure,
+}))
+
+vi.mock('../../utils/coinMetadata', () => ({
   createGraphQLCoinMetadataResolver: mockCreateGraphQLCoinMetadataResolver,
 }))
 
-vi.mock('@evevault/shared/utils', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@evevault/shared/utils')>()
+vi.mock('#/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#/utils')>()
   return {
     ...actual,
     createLogger: () => ({

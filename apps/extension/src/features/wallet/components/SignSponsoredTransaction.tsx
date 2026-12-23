@@ -6,7 +6,14 @@ import {
 import { useRequireAlias } from '@evevault/shared'
 import { Text } from '@evevault/shared/components'
 import Json from '@evevault/shared/components/Json'
-import { SignRequestView } from '@evevault/shared/screens'
+import {
+  type ApprovalTab,
+  ApprovalTabs,
+  SignRequestView,
+  TransactionRiskPanel,
+  TransactionSimulationPanel,
+  UNREADABLE_TRANSACTION_BLOCKED,
+} from '@evevault/shared/screens'
 import { isAvailableTenantId } from '@evevault/shared/stores'
 import type { PendingSponsoredTransaction } from '@evevault/shared/types'
 import {
@@ -14,22 +21,18 @@ import {
   createLogger,
   parseTransactionBytes,
 } from '@evevault/shared/utils'
-import { useWalletSigningContext } from '@evevault/shared/wallet'
 import {
   SIMULATION_UNAVAILABLE_ACKNOWLEDGEMENT,
   signingErrorCode,
   simulationApproval,
-  UNREADABLE_TRANSACTION_BLOCKED,
-  usePendingSignAction,
   useTransactionSimulation,
-} from '@/features/wallet/hooks'
+  useWalletSigningContext,
+} from '@evevault/shared/wallet'
+import { usePendingSignAction } from '@/features/wallet/hooks'
 import {
   ADDRESS_ALIAS_SIGNING_BLOCKED,
   transactionContainsAddressAliasCall,
 } from '../aliasCallGuard'
-import { type ApprovalTab, ApprovalTabs } from './ApprovalTabs'
-import { TransactionRiskPanel } from './TransactionRiskPanel'
-import { TransactionSimulationPanel } from './TransactionSimulationPanel'
 
 const log = createLogger()
 

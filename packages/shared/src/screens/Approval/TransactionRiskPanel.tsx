@@ -1,5 +1,5 @@
 import type { TransactionRiskFinding } from '@evefrontier/wallet-core/transaction'
-import { Text } from '@evevault/shared/components'
+import { Text } from '#/components'
 
 export function TransactionRiskPanel({
   findings,

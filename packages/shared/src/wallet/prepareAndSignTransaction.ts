@@ -1,8 +1,7 @@
 import { buildTransactionBytes } from '@evefrontier/wallet-core/crypto'
-import type { ParsedTransactionWithDisplay } from '@evevault/shared/types'
-import { assertCanSign, type SignAuth } from '@evevault/shared/wallet'
 import type { SuiGrpcClient } from '@mysten/sui/grpc'
 import { Transaction } from '@mysten/sui/transactions'
+import { assertCanSign, type SignAuth } from './assertCanSign'
 
 type SignTransactionData = (
   scope: 'TransactionData',
@@ -17,7 +16,7 @@ export async function prepareAndSignTransaction({
   sign,
   suiClient,
 }: {
-  pendingTransaction: ParsedTransactionWithDisplay
+  pendingTransaction: { transaction: string | null }
   auth: SignAuth
   getSenderAddress: () => Promise<string | null>
   isLocalnet: boolean
@@ -47,10 +46,5 @@ export async function prepareAndSignTransaction({
   )
   const { bytes, signature } = await sign('TransactionData', txb)
 
-  return {
-    txb,
-    bytes,
-    signature,
-    windowId: pendingTransaction.windowId,
-  }
+  return { txb, bytes, signature }
 }
