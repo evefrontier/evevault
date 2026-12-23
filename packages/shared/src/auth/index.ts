@@ -20,7 +20,14 @@ export {
 } from './storageService'
 export * from './stores/authStore'
 export * from './types'
+export { primeZkLoginIdentity } from './userJwtSync'
 export { userToJwtResponse } from './userToJwtResponse'
 export * from './utils/authStoreUtils'
 export { verifyIdTokenForTenant } from './verifyJwt'
 export { resolveVendedIdTokenForZkProof } from './zkJwt'
+export {
+  cacheZkLoginIdentity,
+  clearCachedZkLoginIdentities,
+  readCachedZkLoginIdentity,
+  type ZkLoginIdentity,
+} from './zkLoginIdentityCache'

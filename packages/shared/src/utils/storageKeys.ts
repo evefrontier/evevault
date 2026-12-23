@@ -4,6 +4,8 @@ export const DEVICE_STORAGE_KEY = 'evevault:device'
 export const CONTEXT_STORAGE_KEY = 'evevault:context'
 export const TOKENLIST_STORAGE_KEY = 'evevault:tokenlist'
 export const JWT_STORAGE_KEY = 'evevault:jwt'
+/** Extension chrome.storage.session: zkLogin address + public key per subject (no salt). */
+export const ZKLOGIN_IDENTITY_STORAGE_KEY = 'evevault:zklogin-identity'
 /** Telemetry consent. Deliberately absent from the reset lists below. */
 export const TELEMETRY_STORAGE_KEY = 'evevault:telemetry'
 
@@ -14,6 +16,7 @@ export const EVEVAULT_STORAGE_KEYS = [
   CONTEXT_STORAGE_KEY,
   TOKENLIST_STORAGE_KEY,
   JWT_STORAGE_KEY,
+  ZKLOGIN_IDENTITY_STORAGE_KEY,
 ] as const
 
 /** Persisted dApp permission store (extension storage, or web localStorage). */

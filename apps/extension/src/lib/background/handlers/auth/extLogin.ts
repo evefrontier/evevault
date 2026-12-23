@@ -1,6 +1,9 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { storeJwt } from '@evevault/shared'
-import { exchangeCodeForToken } from '@evevault/shared/auth'
+import {
+  exchangeCodeForToken,
+  primeZkLoginIdentity,
+} from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
   isAvailableTenantId,
@@ -357,6 +360,10 @@ async function handleOAuthResponse({
       hasJwt: !!jwtResponse.id_token,
     })
     await storeJwt(jwtResponse)
+    // Look up the zkLogin address here, while the popup is still waiting for
+    // this message, so the popup renders from the session cache instead of
+    // starting the request itself once the message arrives.
+    await primeZkLoginIdentity(jwtResponse.id_token)
     recordLoginSuccess('ext_popup', startedAt)
     sendExtensionAuthSuccess(id, jwtResponse)
   } catch (error) {
