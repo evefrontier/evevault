@@ -1,5 +1,11 @@
 # @evevault/shared
 
+## 0.2.2
+
+### Patch Changes
+
+- dApps can ask the EVE Vault web app's popup to sign a transaction, or sign and execute one, so players without the extension, on a phone too, can approve on-chain actions. Before signing, the popup shows the same simulated outcome, warnings and payload as the extension, and signs only for connected sites on the current network. Sponsored transactions still need the extension or the game client.
+
 ## 0.2.1
 
 ### Patch Changes
