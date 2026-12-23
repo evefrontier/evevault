@@ -31,6 +31,22 @@ export function personalMessagePayload(overrides = {}) {
   }
 }
 
+export function transactionPayload(
+  type:
+    | 'sign-transaction'
+    | 'sign-and-execute-transaction' = 'sign-transaction',
+  overrides = {},
+) {
+  return {
+    type,
+    chain: 'sui:testnet',
+    transaction: '{"version":2}',
+    address: ADDRESS,
+    session: 'session',
+    ...overrides,
+  }
+}
+
 /** Opens this page as a popup with the request in its hash. */
 export function openAsPopup(hash: string) {
   const postMessage = vi.fn()

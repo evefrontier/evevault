@@ -10,9 +10,12 @@ import { useContext, useDevice } from '@evevault/shared/hooks'
 import {
   ConnectApproval,
   type ConnectApprovalResult,
+  ExecuteTransactionApproval,
   PersonalMessageApproval,
   type PersonalMessageApprovalResult,
   type ReportResult,
+  TransactionApproval,
+  type TransactionApprovalResult,
 } from '@evevault/shared/screens'
 import {
   getAvailableTenantIds,
@@ -21,6 +24,8 @@ import {
 import { DappErrorCode, type DappRequestContext } from '@evevault/shared/types'
 import {
   nonEmptyString,
+  type ParseTransactionBytesResult,
+  parseTransactionBytes,
   SESSION_STORAGE_REDIRECT_KEY,
   WEB_ROUTES,
 } from '@evevault/shared/utils'
@@ -98,19 +103,24 @@ function ConnectRequest({
   )
 }
 
-function SignMessageRequest({
-  channel,
-  dapp: requestDapp,
-  chain: requestChain,
-  address: requestAddress,
-  message,
-}: {
+type SigningRequest = {
   channel: WalletPostMessageChannel
   dapp: DappRequestContext
   chain: SuiChain
   address: string
-  message: Uint8Array
-}) {
+}
+
+/**
+ * Why a signing request is refused, checked once the account is known:
+ * another network, another account, or a site that isn't connected. Refuses
+ * the request with its code, and gives the site as it was connected.
+ */
+function useSigningRefusal({
+  channel,
+  dapp: requestDapp,
+  chain: requestChain,
+  address: requestAddress,
+}: SigningRequest) {
   const { user } = useAuth()
   const { chain } = useContext()
   const address = nonEmptyString(user?.profile?.sui_address)
@@ -154,6 +164,16 @@ function SignMessageRequest({
     }
   }, [channel, refusalCode, refusalMessage])
 
+  return { refusal, dapp }
+}
+
+function SignMessageRequest({
+  message,
+  ...signing
+}: SigningRequest & { message: Uint8Array }) {
+  const { channel } = signing
+  const { refusal, dapp } = useSigningRefusal(signing)
+
   if (refusal) return <Message title="Request refused" text={refusal.message} />
 
   const onResult: ReportResult<PersonalMessageApprovalResult> = async (
@@ -187,6 +207,92 @@ function SignMessageRequest({
       onClose={noop}
     />
   )
+}
+
+function TransactionRequest({
+  kind,
+  transaction,
+  ...signing
+}: SigningRequest & {
+  kind: 'sign-transaction' | 'sign-and-execute-transaction'
+  transaction: string
+}) {
+  const { channel, chain, address } = signing
+  const { refusal, dapp } = useSigningRefusal(signing)
+  const [parsed, setParsed] = useState<ParseTransactionBytesResult | null>(null)
+
+  useEffect(() => {
+    let active = true
+    parseTransactionBytes(transaction)
+      .then((result) => {
+        if (active) setParsed(result)
+      })
+      .catch(() => {
+        rejectRequest(
+          channel,
+          DappErrorCode.INVALID_REQUEST,
+          'This transaction could not be read.',
+        )
+      })
+    return () => {
+      active = false
+    }
+  }, [channel, transaction])
+
+  if (refusal) return <Message title="Request refused" text={refusal.message} />
+
+  // Signs only what was reviewed: never falls back to the site's raw value.
+  const request = parsed && {
+    transaction: parsed.transactionForSigning ?? null,
+    displayValue: parsed.displayValue,
+    reviewValue: parsed.reviewValue,
+    chain,
+    account: { address },
+    dapp,
+  }
+
+  const onResult: ReportResult<TransactionApprovalResult> = async (result) => {
+    switch (result.status) {
+      case 'submitting':
+        // The site learns the outcome once it is known.
+        break
+      case 'signed':
+        replyAndClose(channel, {
+          type: 'resolve',
+          data: {
+            type: 'sign-transaction',
+            bytes: result.bytes,
+            signature: result.signature,
+          },
+        })
+        break
+      case 'signed_and_executed':
+        replyAndClose(channel, {
+          type: 'resolve',
+          data: {
+            type: 'sign-and-execute-transaction',
+            bytes: result.bytes,
+            signature: result.signature,
+            digest: result.digest,
+            effects: result.effects,
+          },
+        })
+        break
+      case 'rejected':
+        rejectRequest(channel, DappErrorCode.USER_REJECTED, result.error)
+        break
+      case 'error':
+        rejectRequest(channel, result.code, result.error)
+        break
+    }
+    return true
+  }
+
+  const Approval =
+    kind === 'sign-transaction'
+      ? TransactionApproval
+      : ExecuteTransactionApproval
+  return <Approval request={request} onResult={onResult} onClose={noop} />
 }
 
 function PlannedRequest({
@@ -243,8 +349,10 @@ function PlannedRequest({
   const request =
     plan.kind === 'connect' ? (
       <ConnectRequest channel={channel} dapp={plan.dapp} />
-    ) : (
+    ) : plan.kind === 'sign-personal-message' ? (
       <SignMessageRequest channel={channel} {...plan} />
+    ) : (
+      <TransactionRequest channel={channel} {...plan} />
     )
   if (user) return request
 
