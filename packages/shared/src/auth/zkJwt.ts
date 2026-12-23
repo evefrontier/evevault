@@ -34,12 +34,34 @@ const getStaleReuseReasons = ({
     !isEpochValid ? 'epoch_expired_or_missing' : null,
   ].filter((reason): reason is string => reason !== null)
 
+/**
+ * Whether a stored vended token was issued for the same account (issuer and
+ * subject) as the primary token. The nonce alone does not say so: it is bound
+ * to the device's ephemeral key, which outlives a logout, and the extension
+ * reuses it across logins.
+ */
+const isSameAccount = (
+  stored: IdTokenClaims,
+  primaryIdToken: string | undefined,
+): boolean => {
+  const primary = primaryIdToken
+    ? decodeJwtSafely<IdTokenClaims>(primaryIdToken)
+    : null
+  return Boolean(
+    stored.iss &&
+      stored.sub &&
+      stored.iss === primary?.iss &&
+      stored.sub === primary?.sub,
+  )
+}
+
 const getReusableStoredIdToken = ({
   chain,
   deviceNonce,
   isEpochValid,
   maxEpochTimestampMs,
   now,
+  primaryIdToken,
   stored,
 }: {
   chain: SuiChain
@@ -47,6 +69,7 @@ const getReusableStoredIdToken = ({
   isEpochValid: boolean
   maxEpochTimestampMs: number | null
   now: number
+  primaryIdToken: string | undefined
   stored: StoredZkLoginJwt | null
 }) => {
   if (!stored?.id_token) return null
@@ -59,7 +82,11 @@ const getReusableStoredIdToken = ({
 
   const isJwtValid = now < stored.expires_at
   const nonceMatches = decoded.nonce === deviceNonce
-  if (isJwtValid && nonceMatches && isEpochValid) return stored.id_token
+  if (isJwtValid && nonceMatches && isEpochValid) {
+    if (isSameAccount(decoded, primaryIdToken)) return stored.id_token
+    log.info('Re-vending zkLogin JWT issued for another account', { chain })
+    return null
+  }
 
   log.info('Re-vending zkLogin JWT due to stale reuse candidate', {
     chain,
@@ -74,8 +101,8 @@ const getReusableStoredIdToken = ({
 }
 
 /**
- * Returns a vended zkLogin JWT matching current device nonce, reusing stored token when valid
- * and max epoch has not expired.
+ * Returns a vended zkLogin JWT matching current device nonce, reusing stored token when valid,
+ * issued for the primary token's account, and max epoch has not expired.
  */
 export async function resolveVendedIdTokenForZkProof(
   chain: SuiChain,
@@ -94,6 +121,7 @@ export async function resolveVendedIdTokenForZkProof(
     isEpochValid,
     maxEpochTimestampMs,
     now,
+    primaryIdToken: primaryJwt.id_token,
     stored,
   })
   if (reusableToken) return reusableToken

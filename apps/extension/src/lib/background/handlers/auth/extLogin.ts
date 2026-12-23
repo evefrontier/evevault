@@ -1,6 +1,9 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
 import { storeJwt } from '@evevault/shared'
-import { exchangeCodeForToken } from '@evevault/shared/auth'
+import {
+  exchangeCodeForToken,
+  resetZkLoginStateUnlessSameAccount,
+} from '@evevault/shared/auth'
 import {
   getCurrentTenantId,
   isAvailableTenantId,
@@ -34,6 +37,10 @@ import {
   checkKeeperUnlocked,
   getEphemeralKeyPairSecretKeyFromStorage,
 } from './keeperHelpers'
+import {
+  refreshDeviceStoreFromStorage,
+  reusableStoredNonce,
+} from './loginNonce'
 import { KEEPER_RETRY_DELAY_MS, setPendingAuthAfterUnlock } from './pendingAuth'
 
 type KeeperStatus = Awaited<ReturnType<typeof checkKeeperUnlocked>>
@@ -60,6 +67,7 @@ export async function handleExtLogin(
   const id = ensureMessageId(message)
   const tenantId = resolveTenantId(message)
   const initialChain = getCurrentChain()
+  await refreshDeviceStoreFromStorage()
   const deviceStore = useDeviceStore.getState()
   const key = deviceStore.ephemeralKeyPairSecretKey
   const hasDeviceData =
@@ -79,7 +87,11 @@ export async function handleExtLogin(
   if (!ensureDevicePublicKey(id, initialChain)) return
 
   const currentChain = await getCurrentChainFromStorage()
-  const nonce = await getNonceForChain(id, currentChain)
+  const nonce = await getNonceForChain(
+    id,
+    currentChain,
+    keeperStatus.publicKeyBytes,
+  )
   if (!nonce) return
 
   const { authUrl, codeVerifier, state } = await getAuthRequest({
@@ -250,8 +262,9 @@ function storedNonce(chain: StoredChain): string | null | undefined {
 async function getNonceForChain(
   id: string,
   currentChain: StoredChain,
+  keeperPublicKeyBytes?: number[],
 ): Promise<string | null> {
-  let nonce = storedNonce(currentChain)
+  let nonce = reusableStoredNonce(currentChain, keeperPublicKeyBytes)
   if (nonce) return nonce
 
   try {
@@ -267,7 +280,7 @@ async function getNonceForChain(
     return null
   }
 
-  nonce = storedNonce(currentChain)
+  nonce = storedNonce(currentChain) ?? null
   if (nonce) return nonce
 
   sendAuthError(id, {
@@ -356,6 +369,9 @@ async function handleOAuthResponse({
       chain: currentChain,
       hasJwt: !!jwtResponse.id_token,
     })
+    // The nonce is reused across logins, so it no longer separates accounts:
+    // drop the previous account's vended JWTs and proofs before storing.
+    await resetZkLoginStateUnlessSameAccount(jwtResponse.id_token)
     await storeJwt(jwtResponse)
     recordLoginSuccess('ext_popup', startedAt)
     sendExtensionAuthSuccess(id, jwtResponse)

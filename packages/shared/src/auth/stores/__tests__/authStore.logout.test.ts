@@ -208,6 +208,23 @@ describe('authStore.logout()', () => {
     ).toHaveBeenCalledOnce()
   })
 
+  it('runs the remaining cleanup steps when an earlier one fails', async () => {
+    vi.mocked(utils.performFullCleanup).mockRejectedValueOnce(
+      new Error('OIDC cleanup failed'),
+    )
+
+    await useAuthStore.getState().logout()
+
+    expect(vi.mocked(vaultService.zkProofService.clear)).toHaveBeenCalledOnce()
+    expect(mockDeviceStoreLock).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().user).toBeNull()
+    // The first failure still reaches the logout fallback.
+    expect(useAuthStore.getState().error).toBe('OIDC cleanup failed')
+    expect(
+      vi.mocked(authConfig.redirectToFusionAuthLogout),
+    ).toHaveBeenCalledOnce()
+  })
+
   it('calls redirectToFusionAuthLogout() only when logout throws (fallback)', async () => {
     const mockRedirect = vi.mocked(authConfig.redirectToFusionAuthLogout)
 

@@ -42,6 +42,8 @@ const NOW_SEC = Math.floor(NOW_MS / 1000)
 const CHAIN = 'sui:testnet' as SuiChain
 const DEVICE_NONCE = 'device-nonce'
 const PRIMARY_JWT = { id_token: 'primary.id.jwt' } as JwtResponse
+const ISSUER = 'https://auth.example'
+const ACCOUNT = { iss: ISSUER, sub: 'user-a' }
 const NEW_TOKEN = 'new.id.jwt'
 
 /** A stored reuse candidate that is valid on every axis unless overridden. */
@@ -75,9 +77,9 @@ describe('resolveVendedIdTokenForZkProof', () => {
   })
 
   describe('reuse path', () => {
-    it('returns the stored token when jwt is valid, nonce matches, and epoch is valid', async () => {
+    it('returns the stored token when jwt is valid, nonce matches, epoch is valid, and the account matches', async () => {
       getZkLoginJwtForNetworkMock.mockResolvedValue(validStored)
-      decodeJwtMock.mockReturnValue({ nonce: DEVICE_NONCE })
+      decodeJwtMock.mockReturnValue({ ...ACCOUNT, nonce: DEVICE_NONCE })
 
       const result = await resolveVendedIdTokenForZkProof(
         CHAIN,
@@ -89,6 +91,44 @@ describe('resolveVendedIdTokenForZkProof', () => {
       expect(result).toBe(validStored.id_token)
       expect(vendJwtMock).not.toHaveBeenCalled()
       expect(storeZkLoginJwtForNetworkMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('account binding', () => {
+    // The device nonce is reused across logins, so a stored vended token can
+    // match it while belonging to the account that was logged in before.
+    it.each([
+      ['another subject', { iss: ISSUER, sub: 'user-b' }],
+      ['another issuer', { iss: 'https://other.example', sub: 'user-a' }],
+      ['no subject', { iss: ISSUER }],
+    ])('re-vends when the stored token has %s', async (_label, storedAccount) => {
+      getZkLoginJwtForNetworkMock.mockResolvedValue(validStored)
+      decodeJwtMock.mockReturnValueOnce({
+        ...storedAccount,
+        nonce: DEVICE_NONCE,
+      }) // stored
+      decodeJwtMock.mockReturnValueOnce(ACCOUNT) // primary
+      decodeJwtMock.mockReturnValueOnce({ exp: NOW_SEC + 7200 }) // new
+
+      const result = await resolveVendedIdTokenForZkProof(
+        CHAIN,
+        PRIMARY_JWT,
+        DEVICE_NONCE,
+        VALID_EPOCH_MS,
+      )
+
+      expect(result).toBe(NEW_TOKEN)
+      expect(vendJwtMock).toHaveBeenCalledWith(PRIMARY_JWT.id_token, {
+        nonce: DEVICE_NONCE,
+      })
+      expect(infoMock).toHaveBeenCalledWith(
+        'Re-vending zkLogin JWT issued for another account',
+        { chain: CHAIN },
+      )
+      expect(storeZkLoginJwtForNetworkMock).toHaveBeenCalledWith(
+        expect.objectContaining({ id_token: NEW_TOKEN }),
+        CHAIN,
+      )
     })
   })
 

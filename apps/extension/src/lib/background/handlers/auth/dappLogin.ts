@@ -4,6 +4,7 @@ import {
   exchangeCodeForToken,
   getJwt,
   getZkLoginAddress,
+  resetZkLoginStateUnlessSameAccount,
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
 import {
@@ -51,6 +52,10 @@ import {
   checkKeeperUnlocked,
   getEphemeralKeyPairSecretKeyFromStorage,
 } from './keeperHelpers'
+import {
+  refreshDeviceStoreFromStorage,
+  reusableStoredNonce,
+} from './loginNonce'
 import {
   addPendingDappId,
   KEEPER_RETRY_DELAY_MS,
@@ -511,32 +516,34 @@ async function checkExistingAuth(
   return true
 }
 
-// Returns the zkLogin nonce for the chain, initializing device data if needed.
-// Returns null (and sends an error to the tab) if the chain isn't zkLogin-capable
-// or if initialization fails.
+// Returns the zkLogin nonce for the chain: the stored one while it is unexpired
+// and bound to the keeper's key, otherwise a fresh one. Returns null (and sends
+// an error to the tab) if the chain isn't zkLogin-capable or if initialization
+// fails.
 async function ensureNonce(
   chain: ReturnType<typeof getCurrentChain>,
   id: string,
   target: TabDocument,
+  keeperPublicKeyBytes: number[] | undefined,
 ): Promise<string | null> {
   if (!isZkLoginSuiChain(chain)) return null
 
-  let nonce = useDeviceStore.getState().networkData[chain]?.nonce
-  if (!nonce) {
-    try {
-      await useDeviceStore.getState().initializeForChain(chain)
-    } catch (error) {
-      log.error('Failed to initialize device data for chain', { chain, error })
-      sendAuthErrorToTab(
-        target,
-        id,
-        DappErrorCode.INTERNAL_ERROR,
-        'Could not prepare sign-in. Please try again.',
-      )
-      return null
-    }
-    nonce = useDeviceStore.getState().networkData[chain]?.nonce
+  const reusable = reusableStoredNonce(chain, keeperPublicKeyBytes)
+  if (reusable) return reusable
+
+  try {
+    await useDeviceStore.getState().initializeForChain(chain)
+  } catch (error) {
+    log.error('Failed to initialize device data for chain', { chain, error })
+    sendAuthErrorToTab(
+      target,
+      id,
+      DappErrorCode.INTERNAL_ERROR,
+      'Could not prepare sign-in. Please try again.',
+    )
+    return null
   }
+  const nonce = useDeviceStore.getState().networkData[chain]?.nonce
   if (!nonce) {
     sendAuthErrorToTab(
       target,
@@ -624,6 +631,7 @@ async function handleOAuthCallback(
       tenant,
       { codeVerifier, nonce },
     )
+    await resetZkLoginStateUnlessSameAccount(jwtResponse.id_token)
     await storeJwt(jwtResponse)
 
     const outcome = await completeDappConnect({
@@ -692,22 +700,22 @@ export async function handleDappLogin(
   })
 }
 
-// Waits for the keeper and syncs its public key into deviceStore. Returns false
+// Waits for the keeper and syncs its public key into deviceStore. Not ready
 // (after replying to the tab) when the vault isn't ready to connect.
 async function prepareVaultForConnect(
   request: DappConnectRequest,
   chain: ReturnType<typeof getCurrentChain>,
-): Promise<boolean> {
+): Promise<KeeperReadyResult> {
   const { id, target } = request
   const keeperResult = await ensureKeeperReady(
     request,
     chain,
     checkHasDeviceData(),
   )
-  if (!keeperResult.ready) return false
+  if (!keeperResult.ready) return keeperResult
 
   if (!(await syncPublicKeyFromKeeper(keeperResult.publicKeyBytes, id, target)))
-    return false
+    return { ready: false }
 
   if (
     !useDeviceStore.getState().ephemeralPublicKey &&
@@ -720,9 +728,9 @@ async function prepareVaultForConnect(
       DappErrorCode.VAULT_LOCKED,
       'Vault state is inconsistent. Please unlock the vault again.',
     )
-    return false
+    return { ready: false }
   }
-  return true
+  return keeperResult
 }
 
 // Starts the OAuth flow; the callback replies to the tab.
@@ -730,8 +738,9 @@ async function launchOAuthConnect(
   { id, additionalIds, target, dappContext }: DappConnectRequest,
   chain: ReturnType<typeof getCurrentChain>,
   tenant: TenantId,
+  keeperPublicKeyBytes: number[] | undefined,
 ): Promise<void> {
-  const nonce = await ensureNonce(chain, id, target)
+  const nonce = await ensureNonce(chain, id, target, keeperPublicKeyBytes)
   if (!nonce) return
 
   const chromeRedirectUri = browser.identity.getRedirectURL()
@@ -778,7 +787,11 @@ export async function connectDapp(request: DappConnectRequest): Promise<void> {
     return
   }
 
-  if (!(await prepareVaultForConnect(request, chain))) return
+  // The vault may have been set up or unlocked in the popup since this worker
+  // last read the device store (a resumed connect always has).
+  await refreshDeviceStoreFromStorage()
+  const vault = await prepareVaultForConnect(request, chain)
+  if (!vault.ready) return
 
   if (await checkExistingAuth(request, chain)) return
 
@@ -793,5 +806,5 @@ export async function connectDapp(request: DappConnectRequest): Promise<void> {
     return
   }
 
-  await launchOAuthConnect(request, chain, tenant)
+  await launchOAuthConnect(request, chain, tenant, vault.publicKeyBytes)
 }

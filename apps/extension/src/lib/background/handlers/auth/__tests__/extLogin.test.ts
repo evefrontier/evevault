@@ -2,6 +2,8 @@ import { storeJwt } from '@evevault/shared'
 import { exchangeCodeForToken } from '@evevault/shared/auth'
 import { useDeviceStore } from '@evevault/shared/stores'
 import type { OAuthTokenResponse } from '@evevault/shared/types'
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
+import { generateNonce, generateRandomness } from '@mysten/sui/zklogin'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { getAuthRequest } from '@/lib/background/services/oauthService'
@@ -59,6 +61,8 @@ const { mocks, logger } = vi.hoisted(() => {
       isAuthFlowCancelled: vi.fn(),
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
+      rehydrateDeviceStore: vi.fn(),
+      resetZkLoginStateUnlessSameAccount: vi.fn(),
     },
   }
 })
@@ -69,6 +73,7 @@ vi.mock('@evevault/shared', () => ({
 
 vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
+  resetZkLoginStateUnlessSameAccount: mocks.resetZkLoginStateUnlessSameAccount,
 }))
 
 vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
@@ -84,6 +89,7 @@ vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
 vi.mock('@evevault/shared/stores', () => ({
   getCurrentTenantId: mocks.getCurrentTenantId,
   isAvailableTenantId: mocks.isAvailableTenantId,
+  rehydrateDeviceStore: mocks.rehydrateDeviceStore,
   useDeviceStore: mocks.useDeviceStoreMock,
 }))
 
@@ -363,6 +369,34 @@ describe('handleExtLogin', () => {
     expect(mocks.recordLoginFailure).not.toHaveBeenCalled()
   })
 
+  it('resets zkLogin state for the new account before storing its JWT', async () => {
+    mocks.deviceState.ephemeralPublicKey = { existing: true }
+    mocks.deviceState.networkData = {
+      'sui:testnet': { nonce: 'nonce-value' },
+    }
+    const order: string[] = []
+    mocks.resetZkLoginStateUnlessSameAccount.mockImplementation(async () => {
+      order.push('reset')
+    })
+    mockStoreJwt.mockImplementation(async () => {
+      order.push('store')
+    })
+
+    await handleExtLogin(
+      makeMessage(),
+      {} as Browser.runtime.MessageSender,
+      vi.fn(),
+    )
+
+    await vi.waitFor(() => {
+      expect(mockSendExtensionAuthSuccess).toHaveBeenCalled()
+    })
+    expect(mocks.resetZkLoginStateUnlessSameAccount).toHaveBeenCalledWith(
+      TOKEN_RESPONSE.id_token,
+    )
+    expect(order).toEqual(['reset', 'store'])
+  })
+
   it('initializes device data when the current chain has no nonce yet', async () => {
     mocks.deviceState.ephemeralPublicKey = { existing: true }
     mocks.deviceState.networkData = { 'sui:testnet': {} }
@@ -406,6 +440,7 @@ describe('handleExtLogin', () => {
       })
     })
     expect(mockStoreJwt).not.toHaveBeenCalled()
+    expect(mocks.resetZkLoginStateUnlessSameAccount).not.toHaveBeenCalled()
     expect(mockSendExtensionAuthSuccess).not.toHaveBeenCalled()
     expect(mocks.recordLoginFailure).toHaveBeenCalledWith(
       'ext_popup',
@@ -626,6 +661,111 @@ describe('handleExtLogin', () => {
 
     expect(mockSendAuthError).toHaveBeenCalledWith('message-id', {
       message: 'Could not prepare sign-in. Please try again.',
+    })
+  })
+
+  describe('stored nonce reuse', () => {
+    const keeperKey = Ed25519Keypair.generate().getPublicKey()
+    const keeperBytes = Array.from(keeperKey.toRawBytes())
+    const randomness = generateRandomness()
+
+    /** A stored nonce entry as the popup writes it at vault setup. */
+    function storedEntry({
+      key = keeperKey,
+      expiresInMs = 60 * 60 * 1000,
+    }: {
+      key?: typeof keeperKey
+      expiresInMs?: number
+    } = {}) {
+      return {
+        nonce: generateNonce(key, 42, randomness),
+        maxEpoch: '42',
+        jwtRandomness: randomness,
+        maxEpochTimestampMs: Date.now() + expiresInMs,
+      }
+    }
+
+    beforeEach(() => {
+      mockCheckKeeperUnlocked.mockResolvedValue({
+        unlocked: true,
+        publicKeyBytes: keeperBytes,
+      })
+      mocks.deviceState.ephemeralPublicKey = { existing: true }
+      mocks.deviceState.initializeForChain = vi.fn(async (chain: string) => {
+        mocks.deviceState.networkData[chain] = { nonce: 'regenerated-nonce' }
+      })
+    })
+
+    it('re-reads the persisted device store before reading vault state', async () => {
+      await handleExtLogin(
+        makeMessage(),
+        {} as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      expect(mocks.rehydrateDeviceStore).toHaveBeenCalledTimes(1)
+      expect(
+        mocks.rehydrateDeviceStore.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockCheckKeeperUnlocked.mock.invocationCallOrder[0])
+    })
+
+    it('reuses a stored nonce bound to the keeper key without regenerating it', async () => {
+      const entry = storedEntry()
+      mocks.deviceState.networkData = { 'sui:testnet': entry }
+
+      await handleExtLogin(
+        makeMessage(),
+        {} as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      expect(mocks.deviceState.initializeForChain).not.toHaveBeenCalled()
+      expect(mockGetAuthRequest).toHaveBeenCalledWith({
+        tenantId: 'tenant-default',
+        nonce: entry.nonce,
+      })
+    })
+
+    it('regenerates a stored nonce whose max epoch has passed', async () => {
+      mocks.deviceState.networkData = {
+        'sui:testnet': storedEntry({ expiresInMs: -1 }),
+      }
+
+      await handleExtLogin(
+        makeMessage(),
+        {} as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      expect(mocks.deviceState.initializeForChain).toHaveBeenCalledWith(
+        'sui:testnet',
+      )
+      expect(mockGetAuthRequest).toHaveBeenCalledWith({
+        tenantId: 'tenant-default',
+        nonce: 'regenerated-nonce',
+      })
+    })
+
+    it('regenerates a stored nonce bound to a different ephemeral key', async () => {
+      mocks.deviceState.networkData = {
+        'sui:testnet': storedEntry({
+          key: Ed25519Keypair.generate().getPublicKey(),
+        }),
+      }
+
+      await handleExtLogin(
+        makeMessage(),
+        {} as Browser.runtime.MessageSender,
+        vi.fn(),
+      )
+
+      expect(mocks.deviceState.initializeForChain).toHaveBeenCalledWith(
+        'sui:testnet',
+      )
+      expect(mockGetAuthRequest).toHaveBeenCalledWith({
+        tenantId: 'tenant-default',
+        nonce: 'regenerated-nonce',
+      })
     })
   })
 })

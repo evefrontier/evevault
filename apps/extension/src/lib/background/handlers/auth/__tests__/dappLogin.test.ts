@@ -1,6 +1,8 @@
 import { getJwt, getZkLoginAddress } from '@evevault/shared/auth'
 import { DappErrorCode } from '@evevault/shared/types'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519'
+import { generateNonce, generateRandomness } from '@mysten/sui/zklogin'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from 'wxt/browser'
 import { connectDapp, handleDappLogin } from '../dappLogin'
 import { checkKeeperUnlocked } from '../keeperHelpers'
@@ -17,7 +19,7 @@ const { mocks, logger } = vi.hoisted(() => {
       data: string
     } | null,
     ephemeralPublicKey: { flag: vi.fn() },
-    networkData: {},
+    networkData: {} as Record<string, { nonce?: string }>,
     initializeForChain: vi.fn(),
   }
 
@@ -36,6 +38,7 @@ const { mocks, logger } = vi.hoisted(() => {
           tenantId: 'tenant-id',
         })),
       },
+      rehydrateDeviceStore: vi.fn(),
       useDeviceStore: Object.assign(vi.fn(), {
         getState: vi.fn(() => deviceState),
         setState: vi.fn((partial: Record<string, unknown>) => {
@@ -45,6 +48,7 @@ const { mocks, logger } = vi.hoisted(() => {
       getJwt: vi.fn(),
       getZkLoginAddress: vi.fn(),
       exchangeCodeForToken: vi.fn(),
+      resetZkLoginStateUnlessSameAccount: vi.fn(),
       storeJwt: vi.fn(),
       getAuthRequest: vi.fn(),
       openPopupWindow: vi.fn(),
@@ -84,9 +88,11 @@ vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
   getJwt: mocks.getJwt,
   getZkLoginAddress: mocks.getZkLoginAddress,
+  resetZkLoginStateUnlessSameAccount: mocks.resetZkLoginStateUnlessSameAccount,
 }))
 
 vi.mock('@evevault/shared/stores', () => ({
+  rehydrateDeviceStore: mocks.rehydrateDeviceStore,
   useContextStore: mocks.useContextStore,
   useDeviceStore: mocks.useDeviceStore,
 }))
@@ -989,6 +995,148 @@ describe('handleDappLogin', () => {
         loginOutcome,
       )
       expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
+    })
+
+    it('resets zkLogin state for the new account before storing its JWT', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+      const order: string[] = []
+      mocks.resetZkLoginStateUnlessSameAccount.mockImplementation(async () => {
+        order.push('reset')
+      })
+      mocks.storeJwt.mockImplementation(async () => {
+        order.push('store')
+      })
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+        'auth_success',
+      )
+
+      expect(mocks.resetZkLoginStateUnlessSameAccount).toHaveBeenCalledWith(
+        'id-token',
+      )
+      expect(order).toEqual(['reset', 'store'])
+    })
+
+    describe('stored nonce reuse', () => {
+      const keeperKey = Ed25519Keypair.generate().getPublicKey()
+      const keeperBytes = Array.from(keeperKey.toRawBytes())
+      const randomness = generateRandomness()
+
+      /** A stored nonce entry as the popup writes it at vault setup. */
+      function storedEntry({
+        key = keeperKey,
+        expiresInMs = 60 * 60 * 1000,
+      }: {
+        key?: typeof keeperKey
+        expiresInMs?: number
+      } = {}) {
+        return {
+          nonce: generateNonce(key, 42, randomness),
+          maxEpoch: '42',
+          jwtRandomness: randomness,
+          maxEpochTimestampMs: Date.now() + expiresInMs,
+        }
+      }
+
+      async function connect() {
+        // The IdP window stays open: these tests stop at the auth request.
+        vi.mocked(
+          browser.identity.launchWebAuthFlow as (
+            details: Browser.identity.WebAuthFlowDetails,
+          ) => Promise<string | undefined>,
+        ).mockReturnValue(new Promise(() => {}))
+        await handleDappLogin(
+          { id: 'oauth' },
+          {
+            origin: 'https://dapp.example',
+            documentId: 'doc-1',
+            tab: { id: 42, url: 'https://dapp.example/' },
+          } as Browser.runtime.MessageSender,
+          vi.fn(),
+          42,
+        )
+      }
+
+      beforeEach(() => {
+        mockCheckKeeperUnlocked.mockResolvedValue({
+          unlocked: true,
+          publicKeyBytes: keeperBytes,
+        })
+        mocks.deviceState.initializeForChain.mockImplementation(
+          async (chain: string) => {
+            mocks.deviceState.networkData[chain] = {
+              nonce: 'regenerated-nonce',
+            }
+          },
+        )
+      })
+
+      afterEach(() => {
+        mocks.deviceState.initializeForChain.mockReset()
+      })
+
+      it('re-reads the persisted device store before checking the vault', async () => {
+        await connect()
+
+        expect(mocks.rehydrateDeviceStore).toHaveBeenCalledTimes(1)
+        expect(
+          mocks.rehydrateDeviceStore.mock.invocationCallOrder[0],
+        ).toBeLessThan(mockCheckKeeperUnlocked.mock.invocationCallOrder[0])
+      })
+
+      it('reuses the nonce the popup stored since this worker last read the store', async () => {
+        mocks.deviceState.networkData = {}
+        const entry = storedEntry()
+        mocks.rehydrateDeviceStore.mockImplementationOnce(async () => {
+          mocks.deviceState.networkData = { 'sui:testnet': entry }
+        })
+
+        await connect()
+
+        expect(mocks.deviceState.initializeForChain).not.toHaveBeenCalled()
+        expect(mocks.getAuthRequest).toHaveBeenCalledWith({
+          tenantId: 'tenant-id',
+          nonce: entry.nonce,
+        })
+      })
+
+      it('regenerates a stored nonce whose max epoch has passed', async () => {
+        mocks.deviceState.networkData = {
+          'sui:testnet': storedEntry({ expiresInMs: -1 }),
+        }
+
+        await connect()
+
+        expect(mocks.deviceState.initializeForChain).toHaveBeenCalledWith(
+          'sui:testnet',
+        )
+        expect(mocks.getAuthRequest).toHaveBeenCalledWith({
+          tenantId: 'tenant-id',
+          nonce: 'regenerated-nonce',
+        })
+      })
+
+      it('regenerates a stored nonce bound to a different ephemeral key', async () => {
+        mocks.deviceState.networkData = {
+          'sui:testnet': storedEntry({
+            key: Ed25519Keypair.generate().getPublicKey(),
+          }),
+        }
+
+        await connect()
+
+        expect(mocks.deviceState.initializeForChain).toHaveBeenCalledWith(
+          'sui:testnet',
+        )
+        expect(mocks.getAuthRequest).toHaveBeenCalledWith({
+          tenantId: 'tenant-id',
+          nonce: 'regenerated-nonce',
+        })
+      })
     })
 
     it('records a completed sign-in with its duration', async () => {
