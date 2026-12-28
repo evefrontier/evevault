@@ -27,6 +27,7 @@ type DevActionHandlerKey =
   | 'onRotateEphKeyClick'
   | 'onFaucetTestSuiClick'
   | 'onLocalnetSettingsClick'
+  | 'onCopyPushSubscriptionClick'
 
 const DEV_DROPDOWN_ACTIONS = [
   {
@@ -49,6 +50,11 @@ const DEV_DROPDOWN_ACTIONS = [
     label: 'Localnet Settings',
     icon: 'Settings',
   },
+  {
+    handlerKey: 'onCopyPushSubscriptionClick',
+    label: 'Copy push subscription',
+    icon: 'Copy',
+  },
 ] as const satisfies ReadonlyArray<{
   handlerKey: DevActionHandlerKey
   label: string
@@ -61,6 +67,8 @@ interface DropdownItemsParams {
   onDevModeToggle?: () => void | Promise<void>
   telemetryGranted: boolean
   onTelemetryToggle: () => void
+  notificationsEnabled: boolean
+  onNotificationsToggle?: () => void | Promise<void>
   devHandlers: Partial<Record<DevActionHandlerKey, () => void>>
   onTransactionsClick?: () => void
   onAddressAliasesClick?: () => void
@@ -96,6 +104,8 @@ const buildDropdownItems = ({
   onDevModeToggle,
   telemetryGranted,
   onTelemetryToggle,
+  notificationsEnabled,
+  onNotificationsToggle,
   devHandlers,
   onTransactionsClick,
   onAddressAliasesClick,
@@ -151,6 +161,22 @@ const buildDropdownItems = ({
     items.push({
       label: 'Connected Sites',
       onClick: onConnectedSitesClick,
+    })
+  }
+
+  // Push notifications (optional)
+  if (onNotificationsToggle) {
+    items.push({
+      label: 'Notifications',
+      onClick: () => {},
+      preventCloseOnClick: true,
+      customContent: (
+        <ToggleRowContent
+          label="Notifications"
+          isChecked={notificationsEnabled}
+          onToggle={onNotificationsToggle}
+        />
+      ),
     })
   }
 
@@ -220,6 +246,9 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
   onRotateEphKeyClick,
   onFaucetTestSuiClick,
   onLocalnetSettingsClick,
+  notificationsEnabled = false,
+  onNotificationsToggle,
+  onCopyPushSubscriptionClick,
   version,
   unlockRemainingLabel,
 }) => {
@@ -242,11 +271,14 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
         onDevModeToggle,
         telemetryGranted,
         onTelemetryToggle,
+        notificationsEnabled,
+        onNotificationsToggle,
         devHandlers: {
           onSignSubmitTxClick,
           onRotateEphKeyClick,
           onFaucetTestSuiClick,
           onLocalnetSettingsClick,
+          onCopyPushSubscriptionClick,
         },
         onTransactionsClick,
         onAddressAliasesClick,
@@ -269,6 +301,9 @@ export const HeaderMobile: React.FC<HeaderMobileProps> = ({
       onRotateEphKeyClick,
       onFaucetTestSuiClick,
       onLocalnetSettingsClick,
+      notificationsEnabled,
+      onNotificationsToggle,
+      onCopyPushSubscriptionClick,
       copy,
       address,
       lock,

@@ -56,26 +56,15 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // One self-contained sw.js: under `require-trusted-types-for 'script'`
-        // the worker can't importScripts a separate runtime by plain URL.
-        inlineWorkboxRuntime: true,
+      // One self-contained sw.js: under `require-trusted-types-for 'script'`
+      // the worker can't importScripts a separate runtime by plain URL.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectManifest: {
+        rollupFormat: 'iife',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         maximumFileSizeToCacheInBytes: 2.5 * 1024 * 1024, // 2.5 MB to accommodate large background image assets (~2.1 MB)
-        runtimeCaching: [
-          {
-            urlPattern:
-              /^https:\/\/graphql\.(mainnet|testnet|devnet)\.sui\.io\/graphql/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'sui-graphql-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 5 * 60,
-              },
-            },
-          },
-        ],
       },
       devOptions: {
         enabled: true,

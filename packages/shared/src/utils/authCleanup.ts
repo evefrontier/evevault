@@ -1,5 +1,7 @@
 import { browser } from '@wxt-dev/browser'
+import { isWeb } from './environment'
 import { createLogger } from './logger'
+import { unsubscribeFromPush } from './pushSubscription'
 
 const log = createLogger()
 
@@ -55,9 +57,11 @@ export async function cleanupExtensionStorage(): Promise<void> {
 }
 
 /**
- * Performs a complete cleanup of all OIDC-related storage
+ * Performs a complete cleanup of all OIDC-related storage, and on web stops
+ * push notifications on this device.
  */
 export async function performFullCleanup(): Promise<void> {
   cleanupOidcStorage()
+  if (isWeb()) await unsubscribeFromPush()
   log.info('OIDC storage cleanup complete')
 }

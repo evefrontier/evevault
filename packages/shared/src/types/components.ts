@@ -197,6 +197,10 @@ export interface HeaderMobileProps {
   onAddressAliasesClick?: () => void
   /** Callback when "Connected Sites" menu item is clicked */
   onConnectedSitesClick?: () => void
+  /** Whether push notifications are on for this device */
+  notificationsEnabled?: boolean
+  /** Turns push notifications on or off; the switch is hidden without it */
+  onNotificationsToggle?: () => void | Promise<void>
   /** When true, show "Sign and submit test" (when callbacks provided) */
   showDevActions?: boolean
   /** Callback when "Dev mode" toggle menu item is clicked (may be async). */
@@ -209,6 +213,8 @@ export interface HeaderMobileProps {
   onFaucetTestSuiClick?: () => void
   /** Callback when "Localnet Settings" menu item is clicked (dev mode only) */
   onLocalnetSettingsClick?: () => void
+  /** Callback when "Copy push subscription" menu item is clicked (dev mode only) */
+  onCopyPushSubscriptionClick?: () => void
   /** App version shown in dev dropdown (from each app's package.json at build time) */
   version?: string
   /** Current tenant id (for Server dropdown when in dev mode) */

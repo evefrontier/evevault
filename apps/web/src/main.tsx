@@ -15,7 +15,7 @@ import {
   renderBootError,
 } from '@evevault/shared/utils'
 import { requestPersistentStorage } from '@/lib/persistentStorage'
-import { registerServiceWorker } from '@/lib/serviceWorker'
+import { onNotificationPath, registerServiceWorker } from '@/lib/serviceWorker'
 import { initWebTelemetry } from '@/lib/telemetry'
 
 const log = createLogger()
@@ -77,6 +77,7 @@ if (!rootElement) {
 
 // Create router instance
 const router = createRouter({ routeTree })
+onNotificationPath((path) => router.history.push(path))
 
 // Register router for type safety
 declare module '@tanstack/react-router' {

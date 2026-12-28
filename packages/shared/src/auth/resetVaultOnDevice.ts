@@ -22,6 +22,7 @@ import {
 } from '#/utils/authCleanup'
 import { isExtension, isWeb } from '#/utils/environment'
 import { createLogger } from '#/utils/logger'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 import {
   EVEVAULT_STORAGE_KEYS,
   EXTENSION_EXTRA_KEYS,
@@ -48,6 +49,7 @@ async function clearWebStorage(): Promise<void> {
     }
   }
   cleanupOidcStorage()
+  await unsubscribeFromPush()
   window.sessionStorage.removeItem(SESSION_STORAGE_REDIRECT_KEY)
   log.info(
     '[resetVaultOnDevice] Cleared web localStorage, sessionStorage, and OIDC',
