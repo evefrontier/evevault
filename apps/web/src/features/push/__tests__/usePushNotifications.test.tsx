@@ -15,17 +15,20 @@ vi.mock('@evevault/shared/hooks', () => ({
   useCopyToClipboard: () => ({ copy: mocks.copy }),
 }))
 vi.mock('@evevault/shared/utils', () => ({
+  PUSH_OPT_IN_STORAGE_KEY: 'push-opt-in',
   createLogger: () => ({ warn: vi.fn(), error: vi.fn() }),
   unsubscribeFromPush: mocks.unsubscribeFromPush,
 }))
 
-const SUBSCRIPTION = { endpoint: 'https://push.test/1' }
+const unsubscribe = vi.fn()
+const SUBSCRIPTION = { endpoint: 'https://push.test/1', unsubscribe }
 
 const pushManager = { getSubscription: vi.fn(), subscribe: vi.fn() }
 const requestPermission = vi.fn()
 
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
   vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'public-key')
   vi.stubGlobal('PushManager', class {})
   vi.stubGlobal('Notification', { requestPermission })
@@ -105,6 +108,38 @@ describe('usePushNotifications', () => {
     expect(result.current.notificationsEnabled).toBe(true)
   })
 
+  it('removes a subscription that arrives after cleanup', async () => {
+    pushManager.subscribe.mockImplementation(async () => {
+      localStorage.removeItem('push-opt-in')
+      return SUBSCRIPTION
+    })
+    const result = await renderReady()
+
+    await act(() => result.current.onNotificationsToggle?.())
+
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(result.current.notificationsEnabled).toBe(false)
+  })
+
+  it('removes a subscription left by an earlier session', async () => {
+    pushManager.getSubscription.mockResolvedValue(SUBSCRIPTION)
+    const result = await renderReady()
+
+    expect(mocks.unsubscribeFromPush).toHaveBeenCalledOnce()
+    expect(result.current.notificationsEnabled).toBe(false)
+  })
+
+  it('keeps a subscription the user opted in to', async () => {
+    const first = await renderReady()
+    await act(() => first.current.onNotificationsToggle?.())
+    pushManager.getSubscription.mockResolvedValue(SUBSCRIPTION)
+
+    const second = await renderReady()
+
+    expect(second.current.notificationsEnabled).toBe(true)
+    expect(mocks.unsubscribeFromPush).not.toHaveBeenCalled()
+  })
+
   it('stays off and says so when permission is refused', async () => {
     requestPermission.mockResolvedValue('denied')
     const result = await renderReady()
@@ -137,6 +172,7 @@ describe('usePushNotifications', () => {
     enabled,
     toasts,
   }) => {
+    localStorage.setItem('push-opt-in', 'true')
     pushManager.getSubscription.mockResolvedValue(SUBSCRIPTION)
     mocks.unsubscribeFromPush.mockResolvedValue(removed)
     const result = await renderReady()

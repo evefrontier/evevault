@@ -182,6 +182,17 @@ describe('authStore.logout()', () => {
     expect(unsubscribeFromPush).toHaveBeenCalledOnce()
   })
 
+  it('removes the push subscription when an earlier step fails', async () => {
+    vi.mocked(utils.performFullCleanup).mockRejectedValueOnce(
+      new Error('Cleanup failed'),
+    )
+
+    await useAuthStore.getState().logout()
+
+    expect(unsubscribeFromPush).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().error).toBe('Cleanup failed')
+  })
+
   it('calls performFullCleanup() during logout', async () => {
     const mockCleanup = vi.mocked(utils.performFullCleanup)
 

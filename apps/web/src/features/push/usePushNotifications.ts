@@ -1,6 +1,10 @@
 import { useToast } from '@evevault/shared/components'
 import { useCopyToClipboard } from '@evevault/shared/hooks'
-import { createLogger, unsubscribeFromPush } from '@evevault/shared/utils'
+import {
+  createLogger,
+  PUSH_OPT_IN_STORAGE_KEY,
+  unsubscribeFromPush,
+} from '@evevault/shared/utils'
 import { useCallback, useEffect, useState } from 'react'
 
 const log = createLogger()
@@ -12,6 +16,18 @@ function isPushSupported(): boolean {
     'PushManager' in window &&
     'Notification' in window
   )
+}
+
+const isOptedIn = () => localStorage.getItem(PUSH_OPT_IN_STORAGE_KEY) !== null
+
+// A request can finish after a logout or reload, so a subscription found
+// without an opt-in is removed.
+async function readSubscription(): Promise<PushSubscription | null> {
+  const registration = await navigator.serviceWorker.ready
+  const subscription = await registration.pushManager.getSubscription()
+  if (!subscription || isOptedIn()) return subscription
+  await unsubscribeFromPush()
+  return null
 }
 
 // Must run from a click: browsers refuse to ask for permission otherwise.
@@ -40,8 +56,7 @@ export function usePushNotifications() {
 
   useEffect(() => {
     if (!isPushSupported()) return
-    navigator.serviceWorker.ready
-      .then((registration) => registration.pushManager.getSubscription())
+    readSubscription()
       .then(setSubscription)
       .catch((error) => log.warn('Failed to read push subscription', error))
   }, [])
@@ -55,7 +70,12 @@ export function usePushNotifications() {
     }
     setIsSubscribing(true)
     try {
+      localStorage.setItem(PUSH_OPT_IN_STORAGE_KEY, 'true')
       const created = await subscribe()
+      if (created && !isOptedIn()) {
+        await created.unsubscribe()
+        return
+      }
       setSubscription(created)
       if (!created) {
         showErrorToast(

@@ -36,10 +36,14 @@ export const DAPP_SESSION_KEY_STORAGE_KEY = 'evevault:dapp-session-key'
 /** Prefix of the web localStorage keys holding each account's connected dApps. */
 export const WEB_DAPP_PERMISSIONS_KEY_PREFIX = `${DAPP_PERMISSIONS_STORAGE_KEY}:`
 
+/** Web localStorage flag: the user turned notifications on and is still signed in. */
+export const PUSH_OPT_IN_STORAGE_KEY = 'evevault:push-opt-in'
+
 /** Web-only localStorage keys explicitly cleared on vault reset. */
 export const WEB_EXTRA_KEYS = [
   DAPP_PERMISSIONS_STORAGE_KEY,
   DAPP_SESSION_KEY_STORAGE_KEY,
+  PUSH_OPT_IN_STORAGE_KEY,
 ] as const
 
 /** sessionStorage key for post-login redirect path. */

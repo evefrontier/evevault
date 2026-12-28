@@ -1,5 +1,6 @@
 import { isWeb } from './environment'
 import { createLogger } from './logger'
+import { PUSH_OPT_IN_STORAGE_KEY } from './storageKeys'
 
 const log = createLogger()
 
@@ -12,13 +13,15 @@ async function removeSubscription(): Promise<boolean> {
 }
 
 /**
- * Removes this browser's push subscription, if any (web only). Never throws and
- * gives up after a few seconds, so it can't block a logout; returns false if
- * the subscription may still exist.
+ * Clears the opt-in and removes this browser's push subscription, if any (web
+ * only). Never throws and gives up after a few seconds, so it can't block a
+ * logout; returns false if the subscription may still exist. The web app removes
+ * a subscription it finds without an opt-in.
  */
 export async function unsubscribeFromPush(): Promise<boolean> {
   if (!isWeb()) return true
   try {
+    localStorage.removeItem(PUSH_OPT_IN_STORAGE_KEY)
     return await Promise.race([
       removeSubscription(),
       new Promise<never>((_, reject) =>

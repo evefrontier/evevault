@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { unsubscribeFromPush } from '../pushSubscription'
+import { PUSH_OPT_IN_STORAGE_KEY } from '../storageKeys'
 
 function stubSubscription(subscription: unknown) {
   vi.stubGlobal('navigator', {
@@ -12,6 +13,7 @@ function stubSubscription(subscription: unknown) {
 }
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -22,6 +24,15 @@ describe('unsubscribeFromPush', () => {
     stubSubscription({ unsubscribe })
     expect(await unsubscribeFromPush()).toBe(true)
     expect(unsubscribe).toHaveBeenCalled()
+  })
+
+  it('clears the opt-in before looking for a subscription', async () => {
+    localStorage.setItem(PUSH_OPT_IN_STORAGE_KEY, 'true')
+    vi.stubGlobal('navigator', {
+      serviceWorker: { getRegistration: () => new Promise(() => {}) },
+    })
+    void unsubscribeFromPush()
+    expect(localStorage.getItem(PUSH_OPT_IN_STORAGE_KEY)).toBeNull()
   })
 
   it.each([
