@@ -166,6 +166,17 @@ describe('authStore.logout()', () => {
     expect(callOrder).toEqual(['clear', 'lock'])
   })
 
+  it('locks the vault when an earlier step fails', async () => {
+    mockUserManager.removeUser.mockRejectedValueOnce(
+      new Error('Remove user failed'),
+    )
+
+    await useAuthStore.getState().logout()
+
+    expect(mockDeviceStoreLock).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().error).toBe('Remove user failed')
+  })
+
   it('calls performFullCleanup() during logout', async () => {
     const mockCleanup = vi.mocked(utils.performFullCleanup)
 

@@ -20,13 +20,17 @@ export async function clearAuthSession(
    * Logout clears identity, cached JWTs, zkLogin address/proof data, and locks
    * device state. Device keys remain persisted; users can unlock again later.
    */
-  await getUserManagerInstance().removeUser()
-  await performFullCleanup()
-  await clearAllJwts()
-  clearZkLoginAddressCache()
-  set({ user: null })
-  await zkProofService.clear()
-  await useDeviceStore.getState().lock()
+  try {
+    await getUserManagerInstance().removeUser()
+    await performFullCleanup()
+    await clearAllJwts()
+    clearZkLoginAddressCache()
+    set({ user: null })
+    await zkProofService.clear()
+  } finally {
+    // Runs even when an earlier step fails.
+    await useDeviceStore.getState().lock()
+  }
 }
 
 function buildLogoutUrl(tenant: TenantId, redirectUri: string): string {
