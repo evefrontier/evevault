@@ -49,7 +49,6 @@ async function clearWebStorage(): Promise<void> {
     }
   }
   cleanupOidcStorage()
-  await unsubscribeFromPush()
   window.sessionStorage.removeItem(SESSION_STORAGE_REDIRECT_KEY)
   log.info(
     '[resetVaultOnDevice] Cleared web localStorage, sessionStorage, and OIDC',
@@ -132,6 +131,7 @@ export async function resetVaultOnDevice(): Promise<void> {
 
     clearZkLoginAddressCache()
     resetStoresToInitial()
+    await unsubscribeFromPush()
 
     log.info('[resetVaultOnDevice] Full device reset complete')
   } catch (error) {

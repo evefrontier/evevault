@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { performFullCleanup } from '../authCleanup'
 import { unsubscribeFromPush } from '../pushSubscription'
 
 function stubSubscription(subscription: unknown) {
@@ -12,7 +11,10 @@ function stubSubscription(subscription: unknown) {
   })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 describe('unsubscribeFromPush', () => {
   it('removes the subscription', async () => {
@@ -34,11 +36,12 @@ describe('unsubscribeFromPush', () => {
     stubSubscription({ unsubscribe: () => Promise.reject(new Error('no')) })
     expect(await unsubscribeFromPush()).toBe(false)
   })
-})
 
-it('performFullCleanup, run on logout, removes the subscription', async () => {
-  const unsubscribe = vi.fn(async () => true)
-  stubSubscription({ unsubscribe })
-  await performFullCleanup()
-  expect(unsubscribe).toHaveBeenCalled()
+  it('gives up on a browser that does not answer', async () => {
+    vi.useFakeTimers()
+    stubSubscription({ unsubscribe: () => new Promise(() => {}) })
+    const result = unsubscribeFromPush()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await result).toBe(false)
+  })
 })

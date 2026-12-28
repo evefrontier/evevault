@@ -5,6 +5,7 @@ import { zkProofService } from '#/services/vaultService'
 import { useDeviceStore } from '#/stores'
 import { getCurrentTenantId } from '#/stores/tenantStore'
 import { performFullCleanup } from '#/utils'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 import { getTenantConfig } from '#/utils/tenantConfig'
 import {
   getExtensionLogoutRedirectUri,
@@ -27,6 +28,8 @@ export async function clearAuthSession(
   set({ user: null })
   await zkProofService.clear()
   await useDeviceStore.getState().lock()
+  // Last, so a slow browser can't delay the lock.
+  await unsubscribeFromPush()
 }
 
 function buildLogoutUrl(tenant: TenantId, redirectUri: string): string {

@@ -6,6 +6,7 @@ import * as vaultService from '#/services/vaultService'
 import { useContextStore } from '#/stores/contextStore'
 import { useDeviceStore } from '#/stores/deviceStore'
 import * as utils from '#/utils/authCleanup'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 import { DEFAULT_TENANT_ID } from '#/utils/tenantConfig'
 
 // Mock dependencies
@@ -48,6 +49,10 @@ vi.mock('#/utils/authCleanup', () => ({
 vi.mock('#/utils/environment', () => ({
   isExtension: vi.fn(() => false),
   isWeb: vi.fn(() => true),
+}))
+
+vi.mock('#/utils/pushSubscription', () => ({
+  unsubscribeFromPush: vi.fn(async () => true),
 }))
 
 vi.mock('#/utils/logger', () => ({
@@ -164,6 +169,17 @@ describe('authStore.logout()', () => {
     await useAuthStore.getState().logout()
 
     expect(callOrder).toEqual(['clear', 'lock'])
+  })
+
+  it('locks the vault before waiting for the push unsubscribe', async () => {
+    vi.mocked(unsubscribeFromPush).mockImplementationOnce(async () => {
+      expect(mockDeviceStoreLock).toHaveBeenCalledOnce()
+      return true
+    })
+
+    await useAuthStore.getState().logout()
+
+    expect(unsubscribeFromPush).toHaveBeenCalledOnce()
   })
 
   it('calls performFullCleanup() during logout', async () => {

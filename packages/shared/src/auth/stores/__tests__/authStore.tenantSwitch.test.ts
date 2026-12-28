@@ -55,6 +55,9 @@ vi.mock('#/services/vaultService', () => makeVaultServiceMock(h))
 vi.mock('#/stores', () => makeStoresMock(h))
 vi.mock('#/stores/tenantStore', () => makeTenantStoreMock(h))
 vi.mock('#/utils', () => makeUtilsMock(h))
+vi.mock('#/utils/pushSubscription', () => ({
+  unsubscribeFromPush: vi.fn(async () => true),
+}))
 vi.mock('#/utils/tenantConfig', () => makeTenantConfigMock())
 vi.mock('#/adapters', () => makeAdaptersMock())
 vi.mock('jose', () => makeJoseMock(h))
@@ -66,6 +69,7 @@ import {
   useAuthStore,
 } from '#/auth/stores/authStore'
 import { setWindowLocation } from '#/testing'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 
 describe('tenant switch auth cleanup', () => {
   beforeEach(() => {
@@ -87,6 +91,17 @@ describe('tenant switch auth cleanup', () => {
     expect(h.mockClearZkLoginAddressCache).toHaveBeenCalledOnce()
     expect(h.mockZkProofClear).toHaveBeenCalledOnce()
     expect(useAuthStore.getState().user).toBeNull()
+  })
+
+  it('runTenantSwitchCleanup clears the session before the push unsubscribe', async () => {
+    vi.mocked(unsubscribeFromPush).mockImplementationOnce(async () => {
+      expect(h.mockZkProofClear).toHaveBeenCalledOnce()
+      return true
+    })
+
+    await runTenantSwitchCleanup('stillness' as never)
+
+    expect(unsubscribeFromPush).toHaveBeenCalledOnce()
   })
 
   it('runTenantSwitchCleanup does not lock the vault', async () => {
