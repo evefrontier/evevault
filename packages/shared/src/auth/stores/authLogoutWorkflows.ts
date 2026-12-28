@@ -4,13 +4,15 @@ import { clearAllJwts } from '#/auth/storageService'
 import { zkProofService } from '#/services/vaultService'
 import { useDeviceStore } from '#/stores'
 import { getCurrentTenantId } from '#/stores/tenantStore'
-import { performFullCleanup } from '#/utils'
+import { createLogger, performFullCleanup } from '#/utils'
 import { getTenantConfig } from '#/utils/tenantConfig'
 import {
   getExtensionLogoutRedirectUri,
   launchExtensionLogout,
 } from './authExtensionWorkflows'
 import type { AuthSet, GetUserManagerInstance } from './authWorkflowUtils'
+
+const log = createLogger()
 
 export async function clearAuthSession(
   set: AuthSet,
@@ -27,6 +29,10 @@ export async function clearAuthSession(
     clearZkLoginAddressCache()
     set({ user: null })
     await zkProofService.clear()
+  } catch (error) {
+    // Logged here because a lock failure below replaces this error.
+    log.error('Logout cleanup step failed', error)
+    throw error
   } finally {
     // Runs even when an earlier step fails.
     await useDeviceStore.getState().lock()
