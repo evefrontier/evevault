@@ -195,6 +195,8 @@ export default defineConfig(() => {
               },
             },
           }
+          // Chrome-only public key; Firefox warns on an unexpected `key` property.
+          delete manifest.key
           // No offscreen API on Firefox; the keeper runs in-process.
           manifest.permissions = manifest.permissions?.filter(
             (p) => p !== 'offscreen',
