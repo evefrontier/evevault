@@ -60,6 +60,8 @@ const { mocks, logger } = vi.hoisted(() => {
       requestConnectApproval: vi.fn(),
       recordLoginSuccess: vi.fn(),
       recordLoginFailure: vi.fn(),
+      prefetchIdTokenVerification: vi.fn(),
+      warmApiConnection: vi.fn(),
     },
   }
 })
@@ -77,6 +79,7 @@ vi.mock('@evevault/shared/telemetry', async (importOriginal) => {
 })
 
 vi.mock('@evevault/shared', () => ({
+  getTenantConfig: () => ({ tier: 'live' }),
   storeJwt: mocks.storeJwt,
 }))
 
@@ -84,6 +87,8 @@ vi.mock('@evevault/shared/auth', () => ({
   exchangeCodeForToken: mocks.exchangeCodeForToken,
   getJwt: mocks.getJwt,
   getZkLoginAddress: mocks.getZkLoginAddress,
+  prefetchIdTokenVerification: mocks.prefetchIdTokenVerification,
+  warmApiConnection: mocks.warmApiConnection,
 }))
 
 vi.mock('@evevault/shared/stores', () => ({
@@ -989,6 +994,47 @@ describe('handleDappLogin', () => {
         loginOutcome,
       )
       expect(mocks.recordLoginSuccess).not.toHaveBeenCalled()
+    })
+
+    it('prefetches FusionAuth verification and warms the vault API before opening the IdP window', async () => {
+      mocks.exchangeCodeForToken.mockResolvedValue({
+        id_token: 'id-token',
+        access_token: 'access-token',
+      })
+
+      await connectWithAuthFlow(
+        Promise.resolve(`${REDIRECT}?code=code&state=state-1`),
+        'auth_success',
+      )
+
+      const launchOrder = vi.mocked(browser.identity.launchWebAuthFlow).mock
+        .invocationCallOrder[0]
+      expect(mocks.prefetchIdTokenVerification).toHaveBeenCalledWith(
+        'tenant-id',
+      )
+      expect(mocks.warmApiConnection).toHaveBeenCalledWith('live')
+      expect(
+        mocks.prefetchIdTokenVerification.mock.invocationCallOrder[0],
+      ).toBeLessThan(launchOrder)
+      expect(mocks.warmApiConnection.mock.invocationCallOrder[0]).toBeLessThan(
+        launchOrder,
+      )
+    })
+
+    it('does not prefetch for a connect answered from the existing session', async () => {
+      mockGetJwt.mockResolvedValue({
+        access_token: 'access-token',
+        id_token: 'id-token',
+        expires_in: 3600,
+        scope: 'openid',
+        token_type: 'Bearer',
+      })
+
+      await connectWithAuthFlow(new Promise(() => {}), 'auth_success')
+
+      expect(browser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+      expect(mocks.prefetchIdTokenVerification).not.toHaveBeenCalled()
+      expect(mocks.warmApiConnection).not.toHaveBeenCalled()
     })
 
     it('records a completed sign-in with its duration', async () => {

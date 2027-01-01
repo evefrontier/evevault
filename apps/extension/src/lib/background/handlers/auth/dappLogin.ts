@@ -1,9 +1,11 @@
 import type { TenantId } from '@evefrontier/wallet-core/tenant'
-import { storeJwt } from '@evevault/shared'
+import { getTenantConfig, storeJwt } from '@evevault/shared'
 import {
   exchangeCodeForToken,
   getJwt,
   getZkLoginAddress,
+  prefetchIdTokenVerification,
+  warmApiConnection,
 } from '@evevault/shared/auth'
 import { useContextStore, useDeviceStore } from '@evevault/shared/stores'
 import {
@@ -752,6 +754,11 @@ async function launchOAuthConnect(
     dappContext,
     startedAt: Date.now(),
   }
+  // As in extension login: while the user is on the IdP page, fetch
+  // FusionAuth's issuer and signing keys for the token check and open the
+  // connection the account lookup will use.
+  prefetchIdTokenVerification(tenant)
+  warmApiConnection(getTenantConfig(tenant).tier)
   void browser.identity
     .launchWebAuthFlow({ url: authUrl.toString(), interactive: true })
     .then((responseUrl) => handleOAuthCallback(responseUrl, ctx))
