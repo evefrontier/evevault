@@ -12,13 +12,13 @@ on:
 permissions: {}
 
 jobs:
-  test:
+  unit:
+    name: unit tests
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
       pull-requests: write
-      actions: read
 
     defaults:
       run:
@@ -57,37 +57,17 @@ jobs:
         id: run-tests
         run: bun run test:coverage
 
-      - name: Upload coverage baseline
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload coverage for comparison
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-baseline
+          name: coverage-current
           path: |
             packages/shared/coverage/coverage-summary.json
             apps/extension/coverage/coverage-summary.json
             apps/web/coverage/coverage-summary.json
-          retention-days: 30
-
-      - name: Download latest main coverage baseline
-        if: github.event_name == 'pull_request'
-        id: download-baseline
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          run_id="$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
-            echo "No successful main run found, skipping baseline check"
-            exit 0
-          fi
-          if ! gh run download "$run_id" --name coverage-baseline --dir coverage-baseline 2>/dev/null; then
-            echo "No coverage baseline artifact on latest main run, skipping baseline check"
-            exit 0
-          fi
-          echo "has-baseline=true" >> "$GITHUB_OUTPUT"
-
-      - name: Check coverage did not drop
-        if: github.event_name == 'pull_request' && steps.download-baseline.outputs.has-baseline == 'true'
-        run: node scripts/check-coverage-regression.mjs coverage-baseline .
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Report @evevault/shared coverage
         if: always() && steps.run-tests.outcome != 'skipped'
@@ -115,3 +95,119 @@ jobs:
           json-summary-path: "./apps/web/coverage/coverage-summary.json"
           json-final-path: "./apps/web/coverage/coverage-final.json"
           vite-config-path: "./apps/web/vitest.config.ts"
+
+  # Coverage of the commit the pull request merges into, made in this run so
+  # there is always a baseline and it matches the code under test.
+  coverage-baseline:
+    name: coverage baseline
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # The pull request ref is a merge commit; its first parent is the base.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Check out the base commit
+        run: git checkout --detach HEAD^1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: "package.json"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Install dependencies
+        timeout-minutes: 2
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Prepare extension
+        timeout-minutes: 1
+        run: bun --cwd apps/extension run postinstall
+
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps chromium-headless-shell chromium
+
+      - name: Build
+        run: bun run build
+
+      # A failing test on the base must not hide the pull request's coverage:
+      # the reports are still written (reportOnFailure), and --continue=always
+      # runs every package even when one it depends on failed.
+      - name: Run tests with coverage
+        continue-on-error: true
+        run: bun run test:coverage --continue=always
+
+      - name: Upload baseline coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline
+          path: |
+            packages/shared/coverage/coverage-summary.json
+            apps/extension/coverage/coverage-summary.json
+            apps/web/coverage/coverage-summary.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # The required check. It passes only when the unit tests pass and, on a pull
+  # request, coverage did not drop against the baseline.
+  test:
+    needs: [unit, coverage-baseline]
+    if: always()
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Require the unit tests to pass
+        if: needs.unit.result != 'success'
+        run: |
+          echo "::error::The unit tests did not pass"
+          exit 1
+
+      - name: Require a coverage baseline
+        if: github.event_name == 'pull_request' && needs.coverage-baseline.result != 'success'
+        run: |
+          echo "::error::The coverage baseline could not be made, so coverage cannot be compared"
+          exit 1
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Setup Node.js
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Download coverage
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage-compare
+
+      - name: Check coverage did not drop
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-coverage-regression.mjs coverage-compare/coverage-baseline coverage-compare/coverage-current HEAD^1
