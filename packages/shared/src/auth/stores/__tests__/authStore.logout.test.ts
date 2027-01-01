@@ -8,6 +8,8 @@ import { useDeviceStore } from '#/stores/deviceStore'
 import * as utils from '#/utils/authCleanup'
 import { DEFAULT_TENANT_ID } from '#/utils/tenantConfig'
 
+const { mockLogError } = vi.hoisted(() => ({ mockLogError: vi.fn() }))
+
 // Mock dependencies
 vi.mock('#/services/vaultService', () => ({
   ephKeyService: {
@@ -68,7 +70,7 @@ vi.mock('#/utils', async () => {
       debug: vi.fn(),
       info: vi.fn(),
       warn: vi.fn(),
-      error: vi.fn(),
+      error: mockLogError,
     }),
   }
 })
@@ -164,6 +166,28 @@ describe('authStore.logout()', () => {
     await useAuthStore.getState().logout()
 
     expect(callOrder).toEqual(['clear', 'lock'])
+  })
+
+  it('locks the vault when an earlier step fails', async () => {
+    mockUserManager.removeUser.mockRejectedValueOnce(
+      new Error('Remove user failed'),
+    )
+
+    await useAuthStore.getState().logout()
+
+    expect(mockDeviceStoreLock).toHaveBeenCalledOnce()
+    expect(useAuthStore.getState().error).toBe('Remove user failed')
+  })
+
+  it('keeps both errors when an earlier step and the lock fail', async () => {
+    const cleanupError = new Error('Remove user failed')
+    mockUserManager.removeUser.mockRejectedValueOnce(cleanupError)
+    mockDeviceStoreLock.mockRejectedValueOnce(new Error('Lock failed'))
+
+    await useAuthStore.getState().logout()
+
+    expect(mockLogError).toHaveBeenCalledWith(expect.any(String), cleanupError)
+    expect(useAuthStore.getState().error).toBe('Lock failed')
   })
 
   it('calls performFullCleanup() during logout', async () => {
