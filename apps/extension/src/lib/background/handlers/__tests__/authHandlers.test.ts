@@ -11,12 +11,24 @@ import {
 } from '../auth/pendingAuth'
 import { checkPendingAuthAfterUnlock } from '../authHandlers'
 
-const { logger, listeners, tabsGet } = vi.hoisted(() => {
+const {
+  logger,
+  listeners,
+  tabsGet,
+  windowsRemove,
+  deviceStoreSetState,
+  deviceStoreHasHydrated,
+  deviceStoreRehydrate,
+} = vi.hoisted(() => {
   const listeners: {
     tabRemoved?: (tabId: number) => void
     windowRemoved?: (windowId: number) => void
   } = {}
   const tabsGet = vi.fn()
+  const windowsRemove = vi.fn(async (_windowId: number): Promise<void> => {})
+  const deviceStoreSetState = vi.fn()
+  const deviceStoreHasHydrated = vi.fn(() => true)
+  const deviceStoreRehydrate = vi.fn(async () => {})
   // authHandlers registers its tab and window listeners at import time.
   ;(globalThis as { browser?: unknown }).browser = {
     tabs: {
@@ -28,6 +40,7 @@ const { logger, listeners, tabsGet } = vi.hoisted(() => {
       },
     },
     windows: {
+      remove: windowsRemove,
       onRemoved: {
         addListener: (listener: (windowId: number) => void) => {
           listeners.windowRemoved = listener
@@ -45,8 +58,22 @@ const { logger, listeners, tabsGet } = vi.hoisted(() => {
     },
     listeners,
     tabsGet,
+    windowsRemove,
+    deviceStoreSetState,
+    deviceStoreHasHydrated,
+    deviceStoreRehydrate,
   }
 })
+
+vi.mock('@evevault/shared/stores', () => ({
+  useDeviceStore: {
+    setState: deviceStoreSetState,
+    persist: {
+      hasHydrated: deviceStoreHasHydrated,
+      rehydrate: deviceStoreRehydrate,
+    },
+  },
+}))
 
 vi.mock('@evevault/shared/utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@evevault/shared/utils')>()
@@ -93,6 +120,7 @@ const dappContext = {
 describe('checkPendingAuthAfterUnlock (dapp)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    deviceStoreHasHydrated.mockReturnValue(true)
     mockGetPendingAndClear.mockReturnValue({
       id: 'connect-id',
       type: 'dapp',
@@ -115,6 +143,103 @@ describe('checkPendingAuthAfterUnlock (dapp)', () => {
       }),
     )
     expect(tabsGet).not.toHaveBeenCalled()
+    expect(windowsRemove).not.toHaveBeenCalled()
+  })
+
+  it('closes the unlock popup window after clearing pending state', async () => {
+    let pendingCleared = false
+    mockGetPendingAndClear.mockImplementationOnce(() => {
+      pendingCleared = true
+      return {
+        id: 'connect-id',
+        type: 'dapp',
+        target: { tabId: 42, documentId: 'doc-1' },
+        dappContext,
+        windowId: 77,
+        additionalIds: ['connect-id-2'],
+      }
+    })
+    mockGetPending.mockImplementationOnce(() =>
+      pendingCleared
+        ? null
+        : {
+            id: 'connect-id',
+            type: 'dapp',
+            target: { tabId: 42, documentId: 'doc-1' },
+            dappContext,
+            windowId: 77,
+            additionalIds: ['connect-id-2'],
+          },
+    )
+    windowsRemove.mockImplementationOnce(async (windowId: number) => {
+      listeners.windowRemoved?.(windowId)
+    })
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() => expect(mockConnectDapp).toHaveBeenCalledTimes(1))
+    expect(deviceStoreSetState).toHaveBeenCalledWith({ isLocked: false })
+    expect(deviceStoreRehydrate.mock.invocationCallOrder[0]).toBeLessThan(
+      deviceStoreSetState.mock.invocationCallOrder[0],
+    )
+    expect(windowsRemove).toHaveBeenCalledWith(77)
+    expect(mockClearPendingAuth).not.toHaveBeenCalled()
+    expect(mockSendPendingAuthError).not.toHaveBeenCalled()
+  })
+
+  it('still connects, without writing isLocked, when storage cannot be read', async () => {
+    deviceStoreHasHydrated.mockReturnValueOnce(false)
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() => expect(mockConnectDapp).toHaveBeenCalledTimes(1))
+    expect(deviceStoreSetState).not.toHaveBeenCalled()
+  })
+
+  it('still resumes the connect when closing the unlock popup rejects', async () => {
+    mockGetPendingAndClear.mockReturnValueOnce({
+      id: 'connect-id',
+      type: 'dapp',
+      target: { tabId: 42, documentId: 'doc-1' },
+      dappContext,
+      windowId: 88,
+      additionalIds: [],
+    })
+    windowsRemove.mockRejectedValueOnce(new Error('No window with id: 88'))
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() => expect(mockConnectDapp).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() =>
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Failed to close unlock popup window',
+        { windowId: 88, error: expect.any(Error) },
+      ),
+    )
+    expect(mockSendPendingAuthError).not.toHaveBeenCalled()
+  })
+
+  it('still resumes the connect when closing the unlock popup throws synchronously', async () => {
+    mockGetPendingAndClear.mockReturnValueOnce({
+      id: 'connect-id',
+      type: 'dapp',
+      target: { tabId: 42, documentId: 'doc-1' },
+      dappContext,
+      windowId: 89,
+      additionalIds: [],
+    })
+    windowsRemove.mockImplementationOnce(() => {
+      throw new Error('windows.remove unavailable')
+    })
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() => expect(mockConnectDapp).toHaveBeenCalledTimes(1))
+    expect(logger.debug).toHaveBeenCalledWith(
+      'Failed to close unlock popup window',
+      { windowId: 89, error: expect.any(Error) },
+    )
+    expect(mockSendPendingAuthError).not.toHaveBeenCalled()
   })
 
   it('logs and answers every waiting request when the resumed connect fails', async () => {
@@ -158,6 +283,19 @@ describe('checkPendingAuthAfterUnlock (ext)', () => {
         'Sign-in failed. Please try again.',
       ),
     )
+  })
+
+  it('keeps the popup window open for extension-initiated logins', async () => {
+    mockGetPendingAndClear.mockReturnValue({
+      id: 'ext-id',
+      type: 'ext' as const,
+      windowId: 55,
+    })
+
+    checkPendingAuthAfterUnlock()
+
+    await vi.waitFor(() => expect(handleExtLogin).toHaveBeenCalledTimes(1))
+    expect(windowsRemove).not.toHaveBeenCalled()
   })
 })
 
