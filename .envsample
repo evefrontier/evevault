@@ -7,3 +7,9 @@ VITE_ADDRESS_ALIAS_ENFORCEMENT=true
 # tenants (dev test uat ptu live; dev lists all). Unset keeps dev-mode and
 # origin-based filtering. Images set it via the TIER build arg.
 # VITE_TIER=dev
+
+# Web only. Shows the Notifications switch; unset hides it. Create a pair with
+# `bun run push:keys` in apps/web. The private key is only read by the local
+# test sender (`bun run push:send`) and must never be committed.
+# VITE_VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_KEY=

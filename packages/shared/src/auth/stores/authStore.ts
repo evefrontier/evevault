@@ -21,6 +21,7 @@ import { useContextStore } from '#/stores'
 import { getCurrentTenantId, setCurrentTenantId } from '#/stores/tenantStore'
 import { createLogger, isExtension, isWeb, performFullCleanup } from '#/utils'
 import { toErrorMessage } from '#/utils/errorMessage'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 import { AUTH_STORAGE_KEY } from '#/utils/storageKeys'
 
 const log = createLogger()
@@ -193,6 +194,7 @@ export async function runTenantSwitchCleanup(
   } catch (error) {
     log.error('Error during tenant switch cleanup', error)
   }
+  await unsubscribeFromPush()
 }
 
 /**

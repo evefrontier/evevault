@@ -8,4 +8,6 @@ declare module 'virtual:app-version' {
 interface ImportMetaEnv {
   /** Deployment tier the image is built for; limits the server list. */
   readonly VITE_TIER?: 'dev' | 'test' | 'uat' | 'ptu' | 'live'
+  /** Public key push subscriptions are tied to. Unset hides notifications. */
+  readonly VITE_VAPID_PUBLIC_KEY?: string
 }

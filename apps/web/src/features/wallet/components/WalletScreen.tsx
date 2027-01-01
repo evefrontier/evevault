@@ -30,6 +30,7 @@ import { useNavigate } from '@tanstack/react-router'
 import type { User } from 'oidc-client-ts'
 import type { ReactNode } from 'react'
 import React, { useCallback, useEffect, useState } from 'react'
+import { usePushNotifications } from '@/features/push/usePushNotifications'
 import { APP_VERSION } from '@/lib/appVersion'
 
 const log = createLogger()
@@ -215,6 +216,7 @@ const WalletDashboard = ({
   const address = user.profile?.sui_address as string
   // Display only of the vault unlock window.
   const unlockRemainingLabel = useUnlockTimeRemaining(devMode) ?? undefined
+  const pushNotifications = usePushNotifications()
 
   return (
     <div>
@@ -237,6 +239,7 @@ const WalletDashboard = ({
         }
         version={APP_VERSION}
         unlockRemainingLabel={unlockRemainingLabel}
+        {...pushNotifications}
       />
       <TokenListSection
         user={user}

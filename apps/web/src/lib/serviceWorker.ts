@@ -1,3 +1,5 @@
+import { OPEN_PATH_MESSAGE } from '@/features/push/pushHandlers'
+
 const SERVICE_WORKER_URL = '/sw.js'
 
 type ScriptUrlPolicy = { createScriptURL(input: string): string }
@@ -31,5 +33,13 @@ export function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register(serviceWorkerUrl(), { scope: '/' })
+  })
+}
+
+/** Calls back with the path of a notification clicked while the app is open. */
+export function onNotificationPath(open: (path: string) => void): void {
+  if (!('serviceWorker' in navigator)) return
+  navigator.serviceWorker.addEventListener('message', ({ data }) => {
+    if (data?.type === OPEN_PATH_MESSAGE) open(data.path)
   })
 }

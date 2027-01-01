@@ -22,6 +22,7 @@ import {
 } from '#/utils/authCleanup'
 import { isExtension, isWeb } from '#/utils/environment'
 import { createLogger } from '#/utils/logger'
+import { unsubscribeFromPush } from '#/utils/pushSubscription'
 import {
   EVEVAULT_STORAGE_KEYS,
   EXTENSION_EXTRA_KEYS,
@@ -130,6 +131,7 @@ export async function resetVaultOnDevice(): Promise<void> {
 
     clearZkLoginAddressCache()
     resetStoresToInitial()
+    await unsubscribeFromPush()
 
     log.info('[resetVaultOnDevice] Full device reset complete')
   } catch (error) {

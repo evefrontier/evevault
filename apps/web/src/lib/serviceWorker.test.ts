@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { registerServiceWorker } from './serviceWorker'
+import { OPEN_PATH_MESSAGE } from '@/features/push/pushHandlers'
+import { onNotificationPath, registerServiceWorker } from './serviceWorker'
 
 describe('registerServiceWorker', () => {
   const register = vi.fn(async () => undefined)
@@ -44,5 +45,24 @@ describe('registerServiceWorker', () => {
     expect(() => rules.createScriptURL('/other.js')).toThrow(
       'Unexpected script URL',
     )
+  })
+})
+
+describe('onNotificationPath', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('passes on the path of open-path messages only', () => {
+    const serviceWorker = new EventTarget()
+    vi.stubGlobal('navigator', { serviceWorker })
+    const open = vi.fn()
+    onNotificationPath(open)
+
+    const send = (data: unknown) =>
+      serviceWorker.dispatchEvent(new MessageEvent('message', { data }))
+    send({ type: 'other', path: '/other' })
+    send(null)
+    send({ type: OPEN_PATH_MESSAGE, path: '/wallet' })
+
+    expect(open.mock.calls).toEqual([['/wallet']])
   })
 })
