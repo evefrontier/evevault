@@ -9,6 +9,7 @@ import {
   clearPendingAuth,
   getPending,
   getPendingAndClear,
+  type PendingDappAuth,
   sendPendingAuthError,
   takePendingDapp,
 } from './auth/pendingAuth'
@@ -49,6 +50,27 @@ if (browser?.tabs?.onRemoved) {
   })
 }
 
+async function resumeDappConnect(pending: PendingDappAuth): Promise<void> {
+  // The popup saved to storage while unlocking and this store has not seen it.
+  // Writing any field saves the whole state, so read storage again first. This
+  // resolves even if the read fails, which rehydrateDeviceStore() does not, and
+  // then leaves the store not hydrated.
+  await useDeviceStore.persist.rehydrate()
+  // openVaultForConnect set isLocked: true before opening the unlock window;
+  // clear it here so closing the window before the renderer finishes does not
+  // leave isLocked: true persisted for the next popup open.
+  if (useDeviceStore.persist.hasHydrated()) {
+    useDeviceStore.setState({ isLocked: false })
+  }
+  // Pending state is already cleared, so closing the unlock window will not
+  // trigger a USER_REJECTED reply from the windows.onRemoved listener.
+  if (pending.windowId !== undefined) {
+    closeUnlockWindow(pending.windowId)
+  }
+  // Replies go only to the document captured when the connect was made.
+  await connectDapp(pending)
+}
+
 export function checkPendingAuthAfterUnlock(): void {
   const pending = getPendingAndClear()
   if (!pending) return
@@ -70,19 +92,7 @@ export function checkPendingAuthAfterUnlock(): void {
       )
     })
   } else {
-    // openVaultForConnect set isLocked: true before opening the unlock window;
-    // clear it here so closing the window before the renderer finishes does not
-    // leave isLocked: true persisted for the next popup open.
-    if (useDeviceStore.persist.hasHydrated()) {
-      useDeviceStore.setState({ isLocked: false })
-    }
-    // Pending state is already cleared above, so closing the unlock window will
-    // not trigger a USER_REJECTED reply from the windows.onRemoved listener.
-    if (pending.windowId !== undefined) {
-      closeUnlockWindow(pending.windowId)
-    }
-    // Replies go only to the document captured when the connect was made.
-    connectDapp(pending).catch((error) => {
+    resumeDappConnect(pending).catch((error) => {
       log.error('Failed to resume dapp login after unlock', error)
       sendPendingAuthError(
         pending,

@@ -18,6 +18,7 @@ const {
   windowsRemove,
   deviceStoreSetState,
   deviceStoreHasHydrated,
+  deviceStoreRehydrate,
 } = vi.hoisted(() => {
   const listeners: {
     tabRemoved?: (tabId: number) => void
@@ -27,6 +28,7 @@ const {
   const windowsRemove = vi.fn(async (_windowId: number): Promise<void> => {})
   const deviceStoreSetState = vi.fn()
   const deviceStoreHasHydrated = vi.fn(() => true)
+  const deviceStoreRehydrate = vi.fn(async () => {})
   // authHandlers registers its tab and window listeners at import time.
   ;(globalThis as { browser?: unknown }).browser = {
     tabs: {
@@ -59,6 +61,7 @@ const {
     windowsRemove,
     deviceStoreSetState,
     deviceStoreHasHydrated,
+    deviceStoreRehydrate,
   }
 })
 
@@ -67,6 +70,7 @@ vi.mock('@evevault/shared/stores', () => ({
     setState: deviceStoreSetState,
     persist: {
       hasHydrated: deviceStoreHasHydrated,
+      rehydrate: deviceStoreRehydrate,
     },
   },
 }))
@@ -175,12 +179,15 @@ describe('checkPendingAuthAfterUnlock (dapp)', () => {
 
     await vi.waitFor(() => expect(mockConnectDapp).toHaveBeenCalledTimes(1))
     expect(deviceStoreSetState).toHaveBeenCalledWith({ isLocked: false })
+    expect(deviceStoreRehydrate.mock.invocationCallOrder[0]).toBeLessThan(
+      deviceStoreSetState.mock.invocationCallOrder[0],
+    )
     expect(windowsRemove).toHaveBeenCalledWith(77)
     expect(mockClearPendingAuth).not.toHaveBeenCalled()
     expect(mockSendPendingAuthError).not.toHaveBeenCalled()
   })
 
-  it('skips writing isLocked when deviceStore is not hydrated', async () => {
+  it('still connects, without writing isLocked, when storage cannot be read', async () => {
     deviceStoreHasHydrated.mockReturnValueOnce(false)
 
     checkPendingAuthAfterUnlock()
