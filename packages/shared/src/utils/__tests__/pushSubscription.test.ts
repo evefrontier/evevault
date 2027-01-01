@@ -26,6 +26,13 @@ describe('unsubscribeFromPush', () => {
     expect(unsubscribe).toHaveBeenCalled()
   })
 
+  it('leaves no timer behind', async () => {
+    vi.useFakeTimers()
+    stubSubscription({ unsubscribe: async () => true })
+    await unsubscribeFromPush()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('clears the opt-in before looking for a subscription', async () => {
     localStorage.setItem(PUSH_OPT_IN_STORAGE_KEY, 'true')
     vi.stubGlobal('navigator', {

@@ -2,8 +2,9 @@
 export const OPEN_PATH_MESSAGE = 'evevault:open-path'
 
 const DEFAULT_PATH = '/wallet'
-// A site's approval popup, which a notification must never take over.
-const DAPP_REQUEST_PATH = '/dapp-request'
+// A site's approval popup and the sign-in callback, which a notification must
+// never take over.
+const BUSY_PATHS = new Set(['/dapp-request', '/callback'])
 
 interface PushContent {
   title: string
@@ -56,7 +57,7 @@ export async function openPath(clients: Clients, path: string): Promise<void> {
     includeUncontrolled: true,
   })
   const open = windows.find(
-    (client) => new URL(client.url).pathname !== DAPP_REQUEST_PATH,
+    (client) => !BUSY_PATHS.has(new URL(client.url).pathname),
   )
   if (!open) {
     await clients.openWindow(path)

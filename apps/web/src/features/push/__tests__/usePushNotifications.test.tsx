@@ -31,7 +31,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'public-key')
   vi.stubGlobal('PushManager', class {})
-  vi.stubGlobal('Notification', { requestPermission })
+  vi.stubGlobal('Notification', { requestPermission, permission: 'default' })
   vi.stubGlobal('navigator', {
     serviceWorker: { ready: Promise.resolve({ pushManager }) },
   })
@@ -142,16 +142,29 @@ describe('usePushNotifications', () => {
 
   it('stays off and says so when permission is refused', async () => {
     requestPermission.mockResolvedValue('denied')
+    Object.assign(Notification, { permission: 'denied' })
     const result = await renderReady()
 
     await act(() => result.current.onNotificationsToggle?.())
 
     expect(pushManager.subscribe).not.toHaveBeenCalled()
     expect(result.current.notificationsEnabled).toBe(false)
+    expect(localStorage.getItem('push-opt-in')).toBeNull()
     expect(mocks.showErrorToast).toHaveBeenCalledWith(
       'Notifications are blocked',
       expect.any(String),
     )
+  })
+
+  it('stays off quietly when the permission prompt is dismissed', async () => {
+    requestPermission.mockResolvedValue('default')
+    const result = await renderReady()
+
+    await act(() => result.current.onNotificationsToggle?.())
+
+    expect(result.current.notificationsEnabled).toBe(false)
+    expect(localStorage.getItem('push-opt-in')).toBeNull()
+    expect(mocks.showErrorToast).not.toHaveBeenCalled()
   })
 
   it('stays off and says so when subscribing fails', async () => {
@@ -161,6 +174,7 @@ describe('usePushNotifications', () => {
     await act(() => result.current.onNotificationsToggle?.())
 
     expect(result.current.notificationsEnabled).toBe(false)
+    expect(localStorage.getItem('push-opt-in')).toBeNull()
     expect(mocks.showErrorToast).toHaveBeenCalled()
   })
 

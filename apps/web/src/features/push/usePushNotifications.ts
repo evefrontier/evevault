@@ -77,13 +77,16 @@ export function usePushNotifications() {
         return
       }
       setSubscription(created)
-      if (!created) {
+      if (created) return
+      localStorage.removeItem(PUSH_OPT_IN_STORAGE_KEY)
+      if (Notification.permission === 'denied') {
         showErrorToast(
           'Notifications are blocked',
           'Allow them for EVE Vault in your browser settings.',
         )
       }
     } catch (error) {
+      localStorage.removeItem(PUSH_OPT_IN_STORAGE_KEY)
       log.error('Failed to subscribe to push', error)
       showErrorToast('Could not turn on notifications')
     } finally {

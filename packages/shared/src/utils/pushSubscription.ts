@@ -20,19 +20,22 @@ async function removeSubscription(): Promise<boolean> {
  */
 export async function unsubscribeFromPush(): Promise<boolean> {
   if (!isWeb()) return true
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     localStorage.removeItem(PUSH_OPT_IN_STORAGE_KEY)
     return await Promise.race([
       removeSubscription(),
-      new Promise<never>((_, reject) =>
-        setTimeout(
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
           () => reject(new Error('Timed out')),
           UNSUBSCRIBE_TIMEOUT_MS,
-        ),
-      ),
+        )
+      }),
     ])
   } catch (error) {
     log.warn('Failed to remove the push subscription', error)
     return false
+  } finally {
+    clearTimeout(timer)
   }
 }

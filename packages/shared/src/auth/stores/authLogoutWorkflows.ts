@@ -28,10 +28,14 @@ export async function clearAuthSession(
     clearZkLoginAddressCache()
     set({ user: null })
     await zkProofService.clear()
-    await useDeviceStore.getState().lock()
   } finally {
-    // Last, so a slow browser can't delay the lock.
-    await unsubscribeFromPush()
+    try {
+      // Runs even when an earlier step fails.
+      await useDeviceStore.getState().lock()
+    } finally {
+      // Last, so a slow browser can't delay the lock.
+      await unsubscribeFromPush()
+    }
   }
 }
 

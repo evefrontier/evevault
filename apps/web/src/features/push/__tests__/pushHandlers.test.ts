@@ -69,10 +69,11 @@ describe('openPath', () => {
     expect(clients.openWindow).not.toHaveBeenCalled()
   })
 
-  it('opens a new window when only an approval popup is open', async () => {
-    const { windows, clients, asClients } = setup([
-      `${ORIGIN}/dapp-request#request`,
-    ])
+  it.each([
+    `${ORIGIN}/dapp-request#request`,
+    `${ORIGIN}/callback?code=abc`,
+  ])('opens a new window when only %s is open', async (url) => {
+    const { windows, clients, asClients } = setup([url])
 
     await openPath(asClients, '/wallet')
 
